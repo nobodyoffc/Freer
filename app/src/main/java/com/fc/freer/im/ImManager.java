@@ -4234,7 +4234,7 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
             } catch (HistoryShareException e) {
                 error = e.getMessage();
             } catch (Exception e) {
-                TimberLogger.e(TAG, "Failed to approve history request: %s", e.getMessage());
+                TimberLogger.e(TAG, e, "Failed to approve history request: %s", e.getMessage());
                 error = context.getString(R.string.history_share_failed, String.valueOf(e.getMessage()));
             }
             if (callback != null) {

@@ -435,7 +435,9 @@ public class ImMessage extends FcEntity {
      */
     public String getConversationPartnerId(String myFid) {
         if (type != ImType.P2P) return targetId;
-        return myFid.equals(senderId) ? targetId : senderId;
+        // A system note has no sender; it is filed under the thread it names.
+        if (senderId == null || myFid.equals(senderId)) return targetId;
+        return senderId;
     }
     
     // ========== JSON serialization (for storage) ==========
