@@ -584,6 +584,19 @@ public class TeamActivity extends BaseCryptoActivity implements ConversationAdap
 
     // ========== More Menu ==========
 
+    /** Clear the unread badges and @mention chips of every conversation on this page. */
+    private void confirmMarkAllRead() {
+        if (imManager == null) return;
+        new AlertDialog.Builder(this)
+                .setMessage(R.string.confirm_mark_all_chats_read)
+                .setPositiveButton(R.string.mark_all_read, (d, w) ->
+                        imManager.markAllConversationsAsRead(ImType.TEAM, () -> {
+                            if (!isFinishing() && !isDestroyed()) loadConversations();
+                        }))
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
     private void showMoreMenu(View anchor) {
         hideKeyboard();
         View popupView = LayoutInflater.from(this).inflate(R.layout.popup_team_more_menu, null);
@@ -595,6 +608,11 @@ public class TeamActivity extends BaseCryptoActivity implements ConversationAdap
         popupWindow.setElevation(10f);
         popupWindow.setOutsideTouchable(true);
         popupWindow.setBackgroundDrawable(new ColorDrawable(getResources().getColor(R.color.background_light, null)));
+
+        popupView.findViewById(R.id.menu_mark_all_read).setOnClickListener(v -> {
+            popupWindow.dismiss();
+            confirmMarkAllRead();
+        });
 
         popupView.findViewById(R.id.about_item).setOnClickListener(v -> {
             popupWindow.dismiss();

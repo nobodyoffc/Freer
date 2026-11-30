@@ -2363,6 +2363,7 @@
     <string name="selected_service_is_current">所选服务已是当前服务</string>
     <string name="mark_all_read">全部标为已读</string>
     <string name="confirm_mark_all_read">将所有密信标为已读？</string>
+    <string name="confirm_mark_all_chats_read">将此处所有会话标为已读？</string>
     <string name="marked_mails_read">已将 %d 封密信标为已读</string>
     <string name="no_unread_mails">没有未读密信</string>
     <string name="square_description">广场描述</string>

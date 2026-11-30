@@ -2803,35 +2803,51 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
      * Mark conversation as read.
      */
     public void markConversationAsRead(ImType type, String targetId) {
+        executor.execute(() -> markConversationAsReadNow(type, targetId));
+    }
+
+    /**
+     * Mark every conversation of one type as read — the thread list's "Mark all read".
+     * {@code onDone} runs on the main thread once all are done, so the list can redraw.
+     */
+    public void markAllConversationsAsRead(ImType type, Runnable onDone) {
         executor.execute(() -> {
-            String convId = type.name() + "_" + targetId;
-            Conversation conv = conversationsDb.get(convId);
-            if (conv != null) {
-                conv.markAsRead();
-                conversationsDb.put(conv.getId(), conv);
+            for (Conversation conv : conversationsDb.getAll().values()) {
+                if (conv.getType() != type || conv.getTargetId() == null) continue;
+                markConversationAsReadNow(type, conv.getTargetId());
             }
-            
-            // Fix 2: Iterate index directly instead of capped getMessages(100)
-            String convKey = conversationIndexKey(type, targetId);
-            List<String> index = messagesDb.getAllFromList(convKey);
-            if (index != null) {
-                for (int i = index.size() - 1; i >= 0; i--) {
-                    ImMessage msg = messagesDb.get(index.get(i));
-                    if (msg == null) continue;
-                    // Our own messages are never unread, and the newest one is often ours — a
-                    // reply. Stopping there left everything above it unread for good, and an
-                    // @mention in it counted as new forever. Stop at the first incoming one
-                    // already read instead.
-                    if (msg.isOutgoing(liveFid)) continue;
-                    if (msg.getUnread() == null || !msg.getUnread()) break;
-                    msg.setUnread(false);
-                    messagesDb.put(msg.getId(), msg);
-                    if (type == ImType.P2P && !msg.isOutgoing(liveFid)) {
-                        p2pHandler.markAsRead(msg);
-                    }
+            if (onDone != null) mainHandler.post(onDone);
+        });
+    }
+
+    private void markConversationAsReadNow(ImType type, String targetId) {
+        String convId = type.name() + "_" + targetId;
+        Conversation conv = conversationsDb.get(convId);
+        if (conv != null) {
+            conv.markAsRead();
+            conversationsDb.put(conv.getId(), conv);
+        }
+        
+        // Fix 2: Iterate index directly instead of capped getMessages(100)
+        String convKey = conversationIndexKey(type, targetId);
+        List<String> index = messagesDb.getAllFromList(convKey);
+        if (index != null) {
+            for (int i = index.size() - 1; i >= 0; i--) {
+                ImMessage msg = messagesDb.get(index.get(i));
+                if (msg == null) continue;
+                // Our own messages are never unread, and the newest one is often ours — a
+                // reply. Stopping there left everything above it unread for good, and an
+                // @mention in it counted as new forever. Stop at the first incoming one
+                // already read instead.
+                if (msg.isOutgoing(liveFid)) continue;
+                if (msg.getUnread() == null || !msg.getUnread()) break;
+                msg.setUnread(false);
+                messagesDb.put(msg.getId(), msg);
+                if (type == ImType.P2P && !msg.isOutgoing(liveFid)) {
+                    p2pHandler.markAsRead(msg);
                 }
             }
-        });
+        }
     }
     
     // ========== Accessor Methods ==========

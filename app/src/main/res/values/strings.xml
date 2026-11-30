@@ -2453,6 +2453,7 @@
     <string name="selected_service_is_current">The selected service is already the current service</string>
     <string name="mark_all_read">Mark All Read</string>
     <string name="confirm_mark_all_read">Mark all Cmails as read?</string>
+    <string name="confirm_mark_all_chats_read">Mark all conversations here as read?</string>
     <string name="marked_mails_read">Marked %d Cmails as read</string>
     <string name="no_unread_mails">No unread Cmails</string>
     <string name="square_description">Square Description</string>

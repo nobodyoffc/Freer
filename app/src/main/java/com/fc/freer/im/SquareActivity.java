@@ -527,6 +527,19 @@ public class SquareActivity extends BaseCryptoActivity implements ConversationAd
 
     // ========== More Menu ==========
 
+    /** Clear the unread badges and @mention chips of every conversation on this page. */
+    private void confirmMarkAllRead() {
+        if (imManager == null) return;
+        new AlertDialog.Builder(this)
+                .setMessage(R.string.confirm_mark_all_chats_read)
+                .setPositiveButton(R.string.mark_all_read, (d, w) ->
+                        imManager.markAllConversationsAsRead(ImType.SQUARE, () -> {
+                            if (!isFinishing() && !isDestroyed()) loadConversations();
+                        }))
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
     private void showMoreMenu(View anchor) {
         hideKeyboard();
         View popupView = LayoutInflater.from(this).inflate(R.layout.popup_group_more_menu, null);
@@ -538,6 +551,11 @@ public class SquareActivity extends BaseCryptoActivity implements ConversationAd
         popupWindow.setElevation(10f);
         popupWindow.setOutsideTouchable(true);
         popupWindow.setBackgroundDrawable(new ColorDrawable(getResources().getColor(R.color.background_light, null)));
+
+        popupView.findViewById(R.id.menu_mark_all_read).setOnClickListener(v -> {
+            popupWindow.dismiss();
+            confirmMarkAllRead();
+        });
 
         popupView.findViewById(R.id.menu_about_square).setOnClickListener(v -> {
             popupWindow.dismiss();
