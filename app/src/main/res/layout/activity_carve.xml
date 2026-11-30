@@ -204,7 +204,7 @@
                 android:id="@+id/opReturnButton"
                 style="@style/ImageButtonStyle"
                 android:src="@drawable/ic_record"
-                android:contentDescription="@string/op_return" />
+                android:contentDescription="@string/records" />
 
             <ImageButton
                 android:id="@+id/copyButton"

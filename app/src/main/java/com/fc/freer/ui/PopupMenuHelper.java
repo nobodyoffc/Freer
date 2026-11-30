@@ -270,6 +270,19 @@ public class PopupMenuHelper {
             showRemoveMeConfirmation();
         });
 
+        // Per device, not per FID: it is about who holds the phone, so a sub-identity may set it too.
+        TextView buttonLabels = popupView.findViewById(R.id.button_labels);
+        buttonLabels.setText(BottomBarLabels.isEnabled(context)
+                ? R.string.button_labels_on : R.string.button_labels_off);
+        buttonLabels.setOnClickListener(v -> {
+            popupWindow.dismiss();
+            boolean show = !BottomBarLabels.isEnabled(context);
+            BottomBarLabels.setEnabled(context, show);
+            if (context instanceof android.app.Activity) {
+                BottomBarLabels.apply((android.app.Activity) context);
+            }
+        });
+
         // Settings belong to the main FID. A sub-identity may only name its own CID.
         FidManager fidManager = FidManager.getInstance();
         if (fidManager != null && !fidManager.isLiveFidMain()) {

@@ -125,6 +125,14 @@ public class FreerApplication extends Application {
             @Override
             public void onActivityResumed(android.app.Activity activity) {
                 currentActivity = activity;
+                // Posted: fragments and views built in onStart/onResume are in place by then.
+                activity.getWindow().getDecorView().post(() -> {
+                    try {
+                        com.fc.freer.ui.BottomBarLabels.apply(activity);
+                    } catch (RuntimeException e) {
+                        TimberLogger.e("FreerApp", "Button labels: %s", e.getMessage());
+                    }
+                });
                 BackgroundTimeoutManager.onAppForeground(activity);
                 notifyImForeground();
             }

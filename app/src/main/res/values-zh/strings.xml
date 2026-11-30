@@ -30,7 +30,7 @@
 
     <!-- CheckPassword Activity -->
     <string name="password_hint">密码</string>
-    <string name="confirm">验证</string>
+    <string name="confirm">确认</string>
     <string name="please_enter_password">请输入密码</string>
     <string name="incorrect_password">密码错误</string>
     <string name="verifying_password">正在验证密码...</string>
@@ -3153,4 +3153,6 @@
     <string name="announcement_confirmed">已确认</string>
     <string name="announcement_count">%1$d 条公告</string>
     <string name="announcement_post_failed">发布失败：%1$s</string>
+    <string name="button_labels_on">按钮文字：开</string>
+    <string name="button_labels_off">按钮文字：关</string>
 </resources>

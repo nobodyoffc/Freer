@@ -3196,4 +3196,6 @@
     <string name="announcement_confirmed">Confirmed</string>
     <string name="announcement_count">%1$d announcement(s)</string>
     <string name="announcement_post_failed">Could not post: %1$s</string>
+    <string name="button_labels_on">Button labels: On</string>
+    <string name="button_labels_off">Button labels: Off</string>
 </resources>
