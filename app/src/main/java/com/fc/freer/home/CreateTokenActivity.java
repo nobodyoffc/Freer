@@ -22,7 +22,7 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import com.fc.fc_ajdk.core.fch.RawTxInfo;
 import com.fc.fc_ajdk.data.fcData.KeyInfo;
 import com.fc.fc_ajdk.data.feipData.Feip;
-import com.fc.fc_ajdk.data.feipData.Image;
+import com.fc.fc_ajdk.data.feipData.Work;
 import com.fc.fc_ajdk.data.feipData.Service;
 import com.fc.fc_ajdk.data.feipData.TokenOpData;
 import com.fc.fc_ajdk.fapi.client.FapiClient;
@@ -31,7 +31,8 @@ import com.fc.freer.BaseCryptoActivity;
 import com.fc.freer.R;
 import com.fc.freer.manager.CashManager;
 import com.fc.freer.manager.FidManager;
-import com.fc.freer.manager.ImageManager;
+import com.fc.freer.manager.WorkManager;
+import com.fc.freer.work.WorkKind;
 import com.fc.freer.tx.TxSender;
 import com.fc.freer.utils.ApiCenter;
 import com.fc.freer.utils.EntityFieldPickers;
@@ -337,10 +338,10 @@ public class CreateTokenActivity extends BaseCryptoActivity {
     private void publishCoverThenDeploy(String fid, byte[] prikey, DeployFields fields) {
         Uri uri = coverUri;
         runOnUiThread(() -> showCoverStatus(getString(R.string.image_uploading)));
-        ImageManager.Upload upload;
+        WorkManager.Upload upload;
         try {
-            upload = ImageManager.upload(this, fid, uri);
-        } catch (ImageManager.UploadException e) {
+            upload = WorkManager.upload(this, fid, WorkKind.IMAGE, uri, null);
+        } catch (WorkManager.UploadException e) {
             runOnUiThread(() -> {
                 setBusy(false);
                 showCoverStatus(getString(R.string.token_logo_note));
@@ -349,8 +350,13 @@ public class CreateTokenActivity extends BaseCryptoActivity {
             return;
         }
         String title = getString(R.string.token_logo_image_title, fields.name());
-        String json = ImageManager.publishJson(title, upload.did, null, null, upload.format, null, upload.locas);
-        if (!ImageManager.fitsOpReturn(json)) {
+        WorkManager.Fields logo = new WorkManager.Fields();
+        logo.title = title;
+        logo.did = upload.did;
+        logo.format = upload.format;
+        logo.locas = upload.locas;
+        String json = WorkManager.publishJson(WorkKind.IMAGE, logo);
+        if (!WorkManager.fitsOpReturn(json)) {
             runOnUiThread(() -> {
                 setBusy(false);
                 ToastUtils.makeText(this, R.string.image_carve_too_large);
@@ -358,11 +364,11 @@ public class CreateTokenActivity extends BaseCryptoActivity {
             return;
         }
         runOnUiThread(() -> showCoverStatus(getString(R.string.token_logo_carving_image)));
-        ImageManager.carve(this, fid, prikey, json, new ImageManager.CarveCallback() {
+        WorkManager.carve(this, fid, prikey, json, new WorkManager.CarveCallback() {
             @Override
             public void onCarved(String imageId) {
                 if (uri.equals(coverUri)) publishedCoverId = imageId;
-                Image record = new Image();
+                Work record = new Work();
                 record.setId(imageId);
                 record.setTitle(title);
                 record.setDid(upload.did);
@@ -373,7 +379,7 @@ public class CreateTokenActivity extends BaseCryptoActivity {
                 record.setDeleted(false);
                 record.setLastTxId(imageId);
                 // Lets the new token's card show the logo before the index has the Image.
-                ImageManager.noteCarved(CreateTokenActivity.this, record);
+                WorkManager.noteCarved(CreateTokenActivity.this, WorkKind.IMAGE, record);
                 showCoverStatus(getString(R.string.token_logo_carving_token));
                 new Thread(() -> deploy(fid, prikey, fields, imageId)).start();
             }

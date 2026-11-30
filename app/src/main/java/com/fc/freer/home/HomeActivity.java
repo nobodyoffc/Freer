@@ -209,9 +209,21 @@ public class HomeActivity extends AppCompatActivity {
             setIconForMenuItem(R.id.menu_protocol, R.drawable.ic_protocol);
             setIconForMenuItem(R.id.menu_carve, R.drawable.ic_carve);
             setIconForMenuItem(R.id.menu_todo, R.drawable.ic_todo);
+            setIconForMenuItem(R.id.menu_text, R.drawable.ic_article);
+            setIconForMenuItem(R.id.menu_image, R.drawable.ic_photo);
+            setIconForMenuItem(R.id.menu_video, R.drawable.ic_movie);
         } catch (Exception ex) {
             TimberLogger.e(TAG, "Error setting menu icons: " + ex.getMessage(), ex);
         }
+    }
+
+    private void bindWorkTile(int menuItemId, com.fc.freer.work.WorkKind kind) {
+        View tile = findViewById(menuItemId);
+        if (tile == null) {
+            TimberLogger.e(TAG, "%s tile not found", kind);
+            return;
+        }
+        tile.setOnClickListener(v -> startActivity(com.fc.freer.work.WorksActivity.intent(HomeActivity.this, kind)));
     }
 
     private void setIconForMenuItem(int menuItemId, int drawableResId) {
@@ -552,14 +564,10 @@ public class HomeActivity extends AppCompatActivity {
                 TimberLogger.e(TAG, "menu_proof view not found");
             }
 
-            // Image (FEIP24)
-            View imageView = findViewById(R.id.menu_image);
-            if (imageView != null) {
-                imageView.setOnClickListener(v ->
-                        startActivity(new Intent(HomeActivity.this, com.fc.freer.image.ImagesActivity.class)));
-            } else {
-                TimberLogger.e(TAG, "menu_image view not found");
-            }
+            // Text (FEIP21), Image (FEIP24) and Video (FEIP25): the second row, as on Mac and iOS.
+            bindWorkTile(R.id.menu_text, com.fc.freer.work.WorkKind.TEXT);
+            bindWorkTile(R.id.menu_image, com.fc.freer.work.WorkKind.IMAGE);
+            bindWorkTile(R.id.menu_video, com.fc.freer.work.WorkKind.VIDEO);
 
             // Data (Disk) — disabled until home.DISK is configured.
             dataView = findViewById(R.id.menu_disk);

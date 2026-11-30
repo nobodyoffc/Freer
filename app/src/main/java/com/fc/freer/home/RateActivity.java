@@ -67,10 +67,12 @@ public class RateActivity extends BaseCryptoActivity {
     public static final String EXTRA_SERVICE_JSON = "extra_service_json";
     public static final String EXTRA_TEAM_JSON = "extra_team_json";
     public static final String EXTRA_REMARK_JSON = "extra_remark_json";
+    /** A Text, Image or Video, with {@link com.fc.freer.work.WorkKind#EXTRA} naming which. */
+    public static final String EXTRA_WORK_JSON = "extra_work_json";
 
     // Item type enum
     public enum ItemType {
-        APP, CODE, PROTOCOL, SERVICE, TEAM, REMARK
+        APP, CODE, PROTOCOL, SERVICE, TEAM, REMARK, WORK
     }
 
     private ItemType currentItemType;
@@ -80,6 +82,8 @@ public class RateActivity extends BaseCryptoActivity {
     private Service currentService;
     private Team currentTeam;
     private Remark currentRemark;
+    private com.fc.fc_ajdk.data.feipData.Work currentWork;
+    private com.fc.freer.work.WorkKind currentWorkKind;
 
     // Views
     private TextView itemTypeLabel;
@@ -224,6 +228,17 @@ public class RateActivity extends BaseCryptoActivity {
             }
         }
 
+        String workJson = getIntent().getStringExtra(EXTRA_WORK_JSON);
+        if (workJson != null) {
+            currentWork = JsonUtils.fromJson(workJson, com.fc.fc_ajdk.data.feipData.Work.class);
+            if (currentWork != null) {
+                currentWorkKind = com.fc.freer.work.WorkKind.from(
+                        getIntent().getStringExtra(com.fc.freer.work.WorkKind.EXTRA));
+                currentItemType = ItemType.WORK;
+                return true;
+            }
+        }
+
         return false;
     }
 
@@ -247,6 +262,9 @@ public class RateActivity extends BaseCryptoActivity {
                 return getString(R.string.rate_team);
             case REMARK:
                 return getString(R.string.rate_remark);
+            case WORK:
+                return getString(R.string.rate_work, getString(com.fc.freer.work.WorkKind.from(
+                        getIntent().getStringExtra(com.fc.freer.work.WorkKind.EXTRA)).menuLabel));
             default:
                 return getString(R.string.rate_item);
         }
@@ -334,6 +352,9 @@ public class RateActivity extends BaseCryptoActivity {
                 break;
             case REMARK:
                 displayRemarkInfo();
+                break;
+            case WORK:
+                displayWorkInfo();
                 break;
         }
     }
@@ -429,6 +450,22 @@ public class RateActivity extends BaseCryptoActivity {
         itemTCddValue.setText(tCdd != null ? String.valueOf(tCdd) : "0");
 
         Float tRate = currentRemark.gettRate();
+        itemTRateValue.setText(tRate != null ? String.format(Locale.US, "%.2f", tRate) : "-");
+    }
+
+    /** A published work: a title and a summary, like a remark. */
+    private void displayWorkInfo() {
+        if (currentWork == null) return;
+
+        itemTypeLabel.setText(getString(R.string.rate_this_work, getString(currentWorkKind.menuLabel)));
+        itemNameValue.setText(currentWork.getTitle() != null ? currentWork.getTitle() : "-");
+        itemDescValue.setText(currentWork.getSummary() != null ? currentWork.getSummary() : "");
+        itemIdValue.setText(currentWork.getId() != null ? currentWork.getId() : "");
+
+        Long tCdd = currentWork.gettCdd();
+        itemTCddValue.setText(tCdd != null ? String.valueOf(tCdd) : "0");
+
+        Float tRate = currentWork.gettRate();
         itemTRateValue.setText(tRate != null ? String.format(Locale.US, "%.2f", tRate) : "-");
     }
 
@@ -755,6 +792,8 @@ public class RateActivity extends BaseCryptoActivity {
                 return currentTeam != null ? currentTeam.getId() : null;
             case REMARK:
                 return currentRemark != null ? currentRemark.getId() : null;
+            case WORK:
+                return currentWork != null ? currentWork.getId() : null;
             default:
                 return null;
         }
@@ -778,6 +817,9 @@ public class RateActivity extends BaseCryptoActivity {
                 // under a different word: the Publish protocols call
                 // the record's author a publisher, not an owner.
                 return currentRemark != null ? currentRemark.getPublisher() : null;
+            case WORK:
+                // FEIP21/24/25 rule 13: the publisher's own rating is ignored.
+                return currentWork != null ? currentWork.getPublisher() : null;
             default:
                 return null;
         }
@@ -788,6 +830,10 @@ public class RateActivity extends BaseCryptoActivity {
      */
     private String createFeipRateJson(String itemId, Integer rating, String cause) {
         if (currentItemType == null) return null;
+
+        if (currentItemType == ItemType.WORK) {
+            return com.fc.freer.manager.WorkManager.rateJson(currentWorkKind, itemId, rating, cause);
+        }
 
         Feip feip;
         Object opData;

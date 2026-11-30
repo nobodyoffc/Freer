@@ -132,6 +132,32 @@ public final class TokenLogoManager {
     }
 
     /**
+     * The cover a Text or Video names (FEIP21/25 {@code cover}: an Image id, not a did, so it
+     * follows updates of that Image), or null when it names nothing, a deleted Image or one the
+     * index cannot find. Any publisher's Image may be a work's cover; only a token's logo must
+     * be its deployer's. With {@code allowDownload} false only bytes already here are shown.
+     */
+    public void loadCover(String imageId, int sizePx, boolean allowDownload, Callback callback) {
+        if (imageId == null || !imageId.matches("[0-9a-f]{64}")) {
+            callback.onLogo(null);
+            return;
+        }
+        executor.execute(() -> {
+            Bitmap picture = null;
+            try {
+                Image image = imageRecord(imageId);
+                if (image != null && !Boolean.TRUE.equals(image.getDeleted())) {
+                    picture = pictureBlocking(image, sizePx, allowDownload);
+                }
+            } catch (Exception e) {
+                TimberLogger.w(TAG, "cover %s: %s", imageId, e.getMessage());
+            }
+            Bitmap result = picture;
+            main.post(() -> callback.onLogo(result));
+        });
+    }
+
+    /**
      * Keeps a file this phone just uploaded under its did, so showing it needs no download.
      * Ignored unless the bytes hash to {@code did}.
      */

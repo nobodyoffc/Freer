@@ -936,17 +936,17 @@
             android:windowSoftInputMode="adjustResize"/>
 
         <activity
-            android:name="com.fc.freer.image.ImagesActivity"
+            android:name="com.fc.freer.work.WorksActivity"
             android:exported="false"
             android:screenOrientation="portrait"/>
 
         <activity
-            android:name="com.fc.freer.image.ImageDetailActivity"
+            android:name="com.fc.freer.work.WorkDetailActivity"
             android:exported="false"
             android:screenOrientation="portrait"/>
 
         <activity
-            android:name="com.fc.freer.image.PublishImageActivity"
+            android:name="com.fc.freer.work.PublishWorkActivity"
             android:exported="false"
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"/>
