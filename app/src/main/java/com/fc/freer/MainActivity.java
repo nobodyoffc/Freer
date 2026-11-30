@@ -129,6 +129,18 @@ public class MainActivity extends AppCompatActivity {
                 return;
             }
 
+            // Only one identity: nothing to choose, go straight in. With several,
+            // the chooser shows them with the last-entered one at the bottom.
+            java.util.Map<String, KeyInfo> mains = configure.getMainCidInfoMap();
+            if (mains != null && mains.size() == 1) {
+                KeyInfo only = mains.values().iterator().next();
+                if (only != null && only.getId() != null) {
+                    com.fc.freer.initiate.RecentMainFids.touch(this, only.getId());
+                    enterIdentity(only);
+                    return;
+                }
+            }
+
             // Launch ChooseCidActivity to select an identity
             Intent cidIntent = new Intent(this, ChooseCidActivity.class);
             cidLauncher.launch(cidIntent);
@@ -148,26 +160,7 @@ public class MainActivity extends AppCompatActivity {
                 String keyInfoJson = data.getStringExtra(SELECTED_KEY_INFO_JSON);
                 KeyInfo selectedKeyInfo = KeyInfo.fromJson(keyInfoJson, KeyInfo.class);
                 if (selectedKeyInfo != null) {
-                    // Get or create Setting for the selected KeyInfo
-                    try {
-                        SettingManager settingManager = SettingManager.getInstance();
-                        Setting setting = settingManager.getOrCreateSetting(this, selectedKeyInfo);
-                        if (setting != null) {
-                            TimberLogger.d(TAG, "Successfully got or created setting for FID: " + setting.getFid());
-
-                            // Set as current setting
-                            settingManager.setCurrentSetting(setting);
-                            TimberLogger.d(TAG, "Set current setting to FID: " + setting.getFid());
-
-                            // Launch HomeActivity immediately - it will load modules there
-                            launchHomeActivity();
-                        } else {
-                            handleError("Failed to get or create setting for selected CID");
-                        }
-                    } catch (Exception e) {
-                        TimberLogger.e(TAG, "Error getting or creating settings: " + e.getMessage(), e);
-                        handleError("Error processing selected CID: " + e.getMessage());
-                    }
+                    enterIdentity(selectedKeyInfo);
                 } else {
                     handleError("Selected KeyInfo is null");
                 }
@@ -181,6 +174,30 @@ public class MainActivity extends AppCompatActivity {
             // Allow back navigation from CheckPasswordActivity
             intent.putExtra("allow_back_navigation", true);
             passwordLauncher.launch(intent);
+        }
+    }
+
+    /** Opens {@code selectedKeyInfo} as the main FID and goes to Home. */
+    private void enterIdentity(KeyInfo selectedKeyInfo) {
+        // Get or create Setting for the selected KeyInfo
+        try {
+            SettingManager settingManager = SettingManager.getInstance();
+            Setting setting = settingManager.getOrCreateSetting(this, selectedKeyInfo);
+            if (setting != null) {
+                TimberLogger.d(TAG, "Successfully got or created setting for FID: " + setting.getFid());
+
+                // Set as current setting
+                settingManager.setCurrentSetting(setting);
+                TimberLogger.d(TAG, "Set current setting to FID: " + setting.getFid());
+
+                // Launch HomeActivity immediately - it will load modules there
+                launchHomeActivity();
+            } else {
+                handleError("Failed to get or create setting for selected CID");
+            }
+        } catch (Exception e) {
+            TimberLogger.e(TAG, "Error getting or creating settings: " + e.getMessage(), e);
+            handleError("Error processing selected CID: " + e.getMessage());
         }
     }
 

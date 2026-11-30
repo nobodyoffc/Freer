@@ -7,6 +7,7 @@ import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.fc.freer.ui.WaitingDialog;
@@ -33,6 +34,9 @@ public class ChooseCidActivity extends AppCompatActivity {
     public static final String SELECTED_KEY_INFO_JSON = "selected_key_info_json";
 
     private LinearLayout cidListContainer;
+    private ScrollView cidScroll;
+    /** The FID entered last time, highlighted as the bottom card; null if unknown. */
+    private String lastMainFid;
     private Button cancelButton;
     private Button createButton;
     private ChooseCidPopupMenuHelper popupMenuHelper;
@@ -81,6 +85,7 @@ public class ChooseCidActivity extends AppCompatActivity {
 
     private void initializeViews() {
         cidListContainer = findViewById(R.id.cid_list_container);
+        cidScroll = findViewById(R.id.cid_scroll);
         cancelButton = findViewById(R.id.cancel_button);
         createButton = findViewById(R.id.create_button);
     }
@@ -118,7 +123,9 @@ public class ChooseCidActivity extends AppCompatActivity {
         }
 
         keyInfoList = new ArrayList<>(mainCidInfoMap.values());
-        
+        // Last-entered FID at the bottom, next to the thumb.
+        lastMainFid = RecentMainFids.sortForChooser(this, keyInfoList);
+
         // Preload avatars for all keys in background
         preloadAvatars();
         
@@ -159,10 +166,24 @@ public class ChooseCidActivity extends AppCompatActivity {
         for (KeyInfo keyInfo : keyInfoList) {
             keyCardContainer.addKeyCard(keyInfo);
         }
+
+        if (lastMainFid != null) {
+            for (KeyInfo keyInfo : keyInfoList) {
+                if (lastMainFid.equals(keyInfo.getId())) {
+                    updateCardSelection(keyInfo);
+                    break;
+                }
+            }
+        }
+        // A list taller than the screen opens at its bottom, where the last FID is.
+        if (cidScroll != null) {
+            cidScroll.post(() -> cidScroll.fullScroll(View.FOCUS_DOWN));
+        }
     }
 
     private void onKeySelected(KeyInfo keyInfo) {
         selectedKeyInfo = keyInfo;
+        RecentMainFids.touch(this, keyInfo.getId());
 
         // Update card selection highlighting
         updateCardSelection(keyInfo);
