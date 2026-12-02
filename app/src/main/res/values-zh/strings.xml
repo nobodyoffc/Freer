@@ -3156,4 +3156,34 @@
     <string name="announcement_post_failed">发布失败：%1$s</string>
     <string name="button_labels_on">按钮文字：开</string>
     <string name="button_labels_off">按钮文字：关</string>
+    <!-- 助记词导入 -->
+    <string name="import_mnemonic">助记词导入</string>
+    <string name="mnemonic_hint">12–24 个单词的助记词</string>
+    <string name="mnemonic_passphrase_hint">BIP39 密码（可选）</string>
+    <string name="mnemonic_path">派生路径</string>
+    <string name="mnemonic_custom_path_hint">路径，i 为地址序号，如 m/44\'/60\'/i\'/0/0</string>
+    <string name="mnemonic_bad_path">路径有误：%1$s</string>
+    <string name="mnemonic_show_as">显示为</string>
+    <string name="mnemonic_preset_btc44">比特币</string>
+    <string name="mnemonic_preset_btc49">比特币隔离见证 3…</string>
+    <string name="mnemonic_preset_btc84">比特币隔离见证 bc1…</string>
+    <string name="mnemonic_preset_bch">比特币现金</string>
+    <string name="mnemonic_preset_eth">以太坊</string>
+    <string name="mnemonic_preset_doge">狗狗币</string>
+    <string name="mnemonic_preset_ltc">莱特币</string>
+    <string name="mnemonic_preset_trx">波场</string>
+    <string name="mnemonic_preset_custom">自定义路径</string>
+    <string name="mnemonic_status_valid">有效的 %1$d 词助记词。请勾选要导入的地址。</string>
+    <string name="mnemonic_status_count">%1$d 个单词；助记词应为 12、15、18、21 或 24 个</string>
+    <string name="mnemonic_status_unknown_word">不是 BIP39 单词：%1$s</string>
+    <string name="mnemonic_status_bad_checksum">校验失败：有单词错误或顺序不对</string>
+    <string name="mnemonic_page">#%1$d – #%2$d</string>
+    <string name="mnemonic_previous_page">上一页</string>
+    <string name="mnemonic_next_page">下一页</string>
+    <string name="mnemonic_go_to_index">从地址序号开始</string>
+    <string name="mnemonic_selected">已选 %1$d 个</string>
+    <string name="mnemonic_select_one">请至少勾选一个要导入的地址</string>
+    <string name="mnemonic_already_added">%1$d 个已存在，已跳过</string>
+    <string name="mnemonic_deriving">正在派生密钥…</string>
+    <string name="mnemonic_not_saved_note">Freer 只保存所勾选地址的私钥，不保存助记词。请自行保管助记词作为备份。长按地址可复制。</string>
 </resources>

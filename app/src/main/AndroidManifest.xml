@@ -467,6 +467,12 @@
             android:windowSoftInputMode="adjustResize"/>
 
         <activity
+            android:name="com.fc.freer.myKeys.ImportMnemonicActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize"/>
+
+        <activity
             android:name="com.fc.freer.home.ChooseWatchedFidActivity"
             android:exported="false"
             android:screenOrientation="portrait"

@@ -12,6 +12,7 @@ import com.fc.freer.R;
 import com.fc.freer.myKeys.CreateKeyByPhraseActivity;
 import com.fc.freer.myKeys.FindNiceKeysActivity;
 import com.fc.freer.myKeys.ImportKeyActivity;
+import com.fc.freer.myKeys.ImportMnemonicActivity;
 import com.fc.freer.myKeys.RandomNewKeysActivity;
 
 public class ChooseCidPopupMenuHelper {
@@ -38,6 +39,7 @@ public class ChooseCidPopupMenuHelper {
         TextView createNewKeys = popupView.findViewById(R.id.random_new_keys);
         TextView importKey = popupView.findViewById(R.id.import_key);
         TextView findNiceFid = popupView.findViewById(R.id.find_nice_fid);
+        TextView importMnemonic = popupView.findViewById(R.id.import_mnemonic);
 
 
         createNewKeys.setOnClickListener(v -> {
@@ -78,6 +80,18 @@ public class ChooseCidPopupMenuHelper {
             } else {
                 // For non-Activity contexts, we need to handle this differently
                 // This will be handled by the calling code
+                context.startActivity(intent);
+            }
+        });
+
+        importMnemonic.setOnClickListener(v -> {
+            popupWindow.dismiss();
+            Intent intent = new Intent(context, ImportMnemonicActivity.class);
+            if (context instanceof ChooseCidActivity) {
+                ((ChooseCidActivity) context).startActivityForResult(intent, ChooseCidActivity.REQUEST_CODE_CREATE_KEY);
+            } else if (context instanceof android.app.Activity) {
+                ((android.app.Activity) context).startActivityForResult(intent, 1001);
+            } else {
                 context.startActivity(intent);
             }
         });

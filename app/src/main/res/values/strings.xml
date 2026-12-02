@@ -3199,4 +3199,40 @@
     <string name="announcement_post_failed">Could not post: %1$s</string>
     <string name="button_labels_on">Button labels: On</string>
     <string name="button_labels_off">Button labels: Off</string>
+    <!-- Import keys from a BIP39 mnemonic -->
+    <string name="import_mnemonic">Import Mnemonic</string>
+    <string name="mnemonic_hint">Mnemonic phrase of 12–24 words</string>
+    <string name="mnemonic_passphrase_hint">BIP39 passphrase (optional)</string>
+    <string name="mnemonic_path">Derivation path</string>
+    <string name="mnemonic_custom_path_hint">Path; i is the address index, e.g. m/44\'/60\'/i\'/0/0</string>
+    <string name="mnemonic_bad_path">Bad path: %1$s</string>
+    <string name="mnemonic_show_as">Show as</string>
+    <string name="mnemonic_show_fid" translatable="false">FID</string>
+    <string name="mnemonic_show_btc" translatable="false">BTC</string>
+    <string name="mnemonic_show_eth" translatable="false">ETH</string>
+    <string name="mnemonic_show_doge" translatable="false">DOGE</string>
+    <string name="mnemonic_show_ltc" translatable="false">LTC</string>
+    <string name="mnemonic_show_trx" translatable="false">TRX</string>
+    <string name="mnemonic_preset_btc44">Bitcoin</string>
+    <string name="mnemonic_preset_btc49">Bitcoin SegWit 3…</string>
+    <string name="mnemonic_preset_btc84">Bitcoin SegWit bc1…</string>
+    <string name="mnemonic_preset_bch">Bitcoin Cash</string>
+    <string name="mnemonic_preset_eth">Ethereum</string>
+    <string name="mnemonic_preset_doge">Dogecoin</string>
+    <string name="mnemonic_preset_ltc">Litecoin</string>
+    <string name="mnemonic_preset_trx">TRON</string>
+    <string name="mnemonic_preset_custom">Custom path</string>
+    <string name="mnemonic_status_valid">Valid %1$d-word phrase. Tick the addresses to import.</string>
+    <string name="mnemonic_status_count">%1$d words; a phrase has 12, 15, 18, 21 or 24</string>
+    <string name="mnemonic_status_unknown_word">Not a BIP39 word: %1$s</string>
+    <string name="mnemonic_status_bad_checksum">Checksum fails: a word is wrong or out of order</string>
+    <string name="mnemonic_page">#%1$d – #%2$d</string>
+    <string name="mnemonic_previous_page">Previous page</string>
+    <string name="mnemonic_next_page">Next page</string>
+    <string name="mnemonic_go_to_index">Start from address index</string>
+    <string name="mnemonic_selected">%1$d selected</string>
+    <string name="mnemonic_select_one">Tick at least one address to import</string>
+    <string name="mnemonic_already_added">%1$d already added, skipped</string>
+    <string name="mnemonic_deriving">Deriving keys…</string>
+    <string name="mnemonic_not_saved_note">Freer saves only the private keys of the addresses you tick, not the phrase. Keep your phrase as the backup. Long-press an address to copy it.</string>
 </resources>
