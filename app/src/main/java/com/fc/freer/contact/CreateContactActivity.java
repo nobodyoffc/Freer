@@ -46,6 +46,7 @@ import com.fc.freer.ui.WaitingDialog;
 import com.fc.freer.utils.DialogUtils;
 import com.fc.freer.utils.ApiCenter;
 import com.fc.freer.utils.ChooseMode;
+import com.fc.freer.utils.FreerDetailLauncher;
 import com.fc.freer.utils.KeyCardContainer;
 import com.fc.freer.utils.SecurePrikeyManager;
 import com.fc.freer.utils.TextIconsUtils;
@@ -186,6 +187,7 @@ public class CreateContactActivity extends BaseCryptoActivity {
         keyCardContainer = new KeyCardContainer(this, searchResultsLayout, ChooseMode.CHOOSE_ONE_RETURN,menuItems,true); // Enable CID metrics display
 
         keyCardContainer.setOnKeyClickedListener(this::onFidSelected);
+        keyCardContainer.setOnInfoClickedListener(keyInfo -> FreerDetailLauncher.show(this, fapiClient, keyInfo.getId()));
         keyCardContainer.setOnMenuItemClickListener(this::onMenuItemClicked);
 
         // Initially hide search results
