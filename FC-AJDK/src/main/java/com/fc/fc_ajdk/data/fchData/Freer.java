@@ -14,7 +14,9 @@ import static com.fc.fc_ajdk.constants.FieldNames.BALANCE;
 import static com.fc.fc_ajdk.constants.FieldNames.CASH;
 import static com.fc.fc_ajdk.constants.FieldNames.CDD;
 import static com.fc.fc_ajdk.constants.FieldNames.CID;
+import static com.fc.fc_ajdk.constants.FieldNames.EXPEND;
 import static com.fc.fc_ajdk.constants.FieldNames.ID;
+import static com.fc.fc_ajdk.constants.FieldNames.INCOME;
 import static com.fc.fc_ajdk.constants.FieldNames.LAST_HEIGHT;
 import static com.fc.fc_ajdk.constants.FieldNames.LAST_TIME;
 
@@ -65,7 +67,7 @@ public class Freer extends FcSubject {
     }
 
     public static List<String> getSatoshiFieldList(){
-        return List.of(BALANCE);
+        return List.of(BALANCE, INCOME, EXPEND);
     }
     public static Map<String, String> getHeightToTimeFieldMap() {
         Map<String, String> map = new HashMap<>();

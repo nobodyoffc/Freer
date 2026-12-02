@@ -999,6 +999,15 @@ public class DetailFragment extends Fragment {
 //        return preview.toString();
 //    }
     
+    private static final java.util.Set<String> NEVER_TIMESTAMP_FIELDS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "balance", "cash", "income", "expend", "cd", "cdd", "weight", "reputation", "hot",
+            "amount", "value", "fee", "total", "size", "nonce", "sn", "sequence"));
+
+    private static boolean isNeverTimestampField(String fieldName) {
+        if (fieldName == null) return false;
+        return NEVER_TIMESTAMP_FIELDS.contains(fieldName) || fieldName.endsWith("Height");
+    }
+
     private String formatSimpleValue(Object value, String fieldName) {
         String displayValue = value.toString();
         
@@ -1024,8 +1033,9 @@ public class DetailFragment extends Fragment {
             }
         }
         
-        // Auto-detect timestamp values by digit count: 10 digits = seconds, 13 digits = milliseconds
-        if (!isSatoshiField && !isTimestampField) {
+        // Auto-detect timestamp values by digit count: 10 digits = seconds, 13 digits = milliseconds.
+        // Counters and amounts (heights, coin-days, weight...) can reach those lengths too, so they never qualify.
+        if (!isSatoshiField && !isTimestampField && !isNeverTimestampField(fieldName)) {
             if (displayValue.matches("\\d{10}")) {
                 try {
                     long ts = Long.parseLong(displayValue);
