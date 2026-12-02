@@ -2510,6 +2510,37 @@
     <string name="action_edit">Edit</string>
     <string name="action_withdraw">Withdraw</string>
     <string name="im_delete_for_me">Delete on this device</string>
+    <string name="im_forward">Forward</string>
+    <string name="im_select_messages">Select</string>
+    <string name="im_forward_selected">Forward (%d)</string>
+    <string name="im_forward_select_hint">Tap messages to select them</string>
+    <string name="im_forward_not_forwardable">This message can\'t be forwarded</string>
+    <string name="im_forward_limit">You can forward up to %d messages at a time</string>
+    <string name="forward_to">Forward to</string>
+    <string name="forward_send">Send</string>
+    <string name="forward_send_count">Send (%d)</string>
+    <string name="forward_no_chats">No chats to forward to</string>
+    <string name="forward_comment_hint">Add a message (optional)</string>
+    <string name="forward_nothing">Nothing here can be forwarded</string>
+    <string name="forward_summary_one">Forwarding: %s</string>
+    <string name="forward_kind_file">[File]</string>
+    <string name="forward_kind_voice">[Voice]</string>
+    <string name="forward_kind_stream">[Stream]</string>
+    <string name="forward_confirm_files">Everyone in these chats will be able to open the forwarded files.</string>
+    <string name="forward_failed">Forward failed</string>
+    <string name="forward_no_files_to_squares">Squares are not encrypted, so files can\'t be forwarded to them.</string>
+    <plurals name="forward_summary_many">
+        <item quantity="one">Forwarding %d message</item>
+        <item quantity="other">Forwarding %d messages</item>
+    </plurals>
+    <plurals name="forward_confirm_chats">
+        <item quantity="one">Forward to %d chat?</item>
+        <item quantity="other">Forward to %d chats?</item>
+    </plurals>
+    <plurals name="forward_done">
+        <item quantity="one">Forwarded to %d chat</item>
+        <item quantity="other">Forwarded to %d chats</item>
+    </plurals>
     <string name="im_copy_hat_json">Copy HAT JSON</string>
     <string name="im_delete_for_me_confirm">Delete this message from this device only? Others still see it. To remove it for them, use Withdraw (within 10 minutes of sending).</string>
     <string name="im_amend_too_late">A message can only be edited or withdrawn within 10 minutes of sending.</string>

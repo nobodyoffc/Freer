@@ -193,6 +193,48 @@
         android:gravity="start"
         android:visibility="gone" />
 
+    <!-- Shown instead of the input while messages are being picked to forward -->
+    <LinearLayout
+        android:id="@+id/forward_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginTop="8dp"
+        android:paddingStart="4dp"
+        android:paddingEnd="8dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp"
+        android:background="@color/background_light"
+        android:visibility="gone">
+
+        <ImageButton
+            android:id="@+id/forward_bar_cancel"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/cancel"
+            android:src="@drawable/ic_close" />
+
+        <TextView
+            android:id="@+id/forward_bar_hint"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:text="@string/im_forward_select_hint"
+            android:textColor="@color/hint"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/forward_bar_send"
+            style="@style/ButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:enabled="false"
+            android:text="@string/im_forward" />
+    </LinearLayout>
+
     <!-- Shown while the input holds an edit of a sent message -->
     <LinearLayout
         android:id="@+id/edit_bar"

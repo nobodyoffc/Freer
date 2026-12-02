@@ -114,6 +114,15 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.MessageV
         }
     }
 
+    /** Message ids picked for forwarding; null when not picking. */
+    private Set<String> selection;
+
+    /** Show {@code ids} as picked (the set is live: notify after changing it); null ends picking. */
+    public void setSelection(Set<String> ids) {
+        this.selection = ids;
+        notifyDataSetChanged();
+    }
+
     /** The row of {@code messageId}, or -1 when it is not on screen. */
     public int positionOf(String messageId) {
         if (messageId == null) return -1;
@@ -227,6 +236,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.MessageV
 
         holder.bind(message, isOutgoing, showSender, isP2P, listener, hatDownloads,
                 sealedRowText(holder.itemView.getContext(), message, listener));
+        boolean picked = selection != null && message.getId() != null && selection.contains(message.getId());
+        if (picked) {
+            holder.itemView.setBackgroundColor(holder.itemView.getContext().getColor(R.color.message_selected));
+        } else {
+            holder.itemView.setBackground(null);
+        }
     }
 
     @Override

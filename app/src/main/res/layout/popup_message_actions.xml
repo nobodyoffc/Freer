@@ -27,6 +27,26 @@
         android:background="?android:attr/selectableItemBackground" />
 
     <TextView
+        android:id="@+id/action_forward"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/im_forward"
+        android:padding="12dp"
+        android:textSize="14sp"
+        android:visibility="gone"
+        android:background="?android:attr/selectableItemBackground" />
+
+    <TextView
+        android:id="@+id/action_select"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/im_select_messages"
+        android:padding="12dp"
+        android:textSize="14sp"
+        android:visibility="gone"
+        android:background="?android:attr/selectableItemBackground" />
+
+    <TextView
         android:id="@+id/action_resend"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

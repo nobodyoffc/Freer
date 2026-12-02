@@ -125,6 +125,14 @@ public class ChatActivity extends BaseCryptoActivity
     private View replyBar;
     private TextView replyBarTitle;
     private TextView replyBarOriginal;
+    /** Messages picked for forwarding, by id, in the order picked; picking is on while non-null. */
+    private java.util.LinkedHashSet<String> forwardPicks;
+    private View forwardBar;
+    private android.widget.Button forwardBarSend;
+    /** The input area's visibility before picking hid it, put back when picking ends. */
+    private int inputAreaVisibilityBeforePick = View.VISIBLE;
+    private ActivityResultLauncher<Intent> forwardLauncher;
+    private androidx.activity.OnBackPressedCallback endPickingOnBack;
     /** Where the {@code @} that opened the mention list was typed, so the name goes there. */
     private int mentionAtIndex = -1;
     private ActivityResultLauncher<Intent> mentionPickerLauncher;
@@ -365,6 +373,7 @@ public class ChatActivity extends BaseCryptoActivity
         setupChatTypeInfo();
         setupSymkeyAskBanner();
         setupEmojiPanel();
+        setupForwarding();
     }
     
     @Override
@@ -2116,6 +2125,8 @@ public class ChatActivity extends BaseCryptoActivity
 
     @Override
     public void onMessageLongPress(ImMessage message, View anchorView) {
+        // While picking, a tap picks; the press that follows a long one is ignored.
+        if (forwardPicks != null) return;
         View menuView = LayoutInflater.from(this).inflate(R.layout.popup_message_actions, null);
         PopupWindow popup = new PopupWindow(menuView,
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT, true);
@@ -2191,6 +2202,24 @@ public class ChatActivity extends BaseCryptoActivity
             copyItem.setVisibility(View.GONE);
         }
 
+        TextView forwardItem = menuView.findViewById(R.id.action_forward);
+        TextView selectItem = menuView.findViewById(R.id.action_select);
+        if (canForward(message)) {
+            forwardItem.setVisibility(View.VISIBLE);
+            forwardItem.setOnClickListener(v -> {
+                popup.dismiss();
+                openForwardPicker(Collections.singletonList(message.getId()));
+            });
+            selectItem.setVisibility(View.VISIBLE);
+            selectItem.setOnClickListener(v -> {
+                popup.dismiss();
+                beginPicking(message);
+            });
+        } else {
+            forwardItem.setVisibility(View.GONE);
+            selectItem.setVisibility(View.GONE);
+        }
+
         if (isOutgoing && isFailed) {
             resendItem.setVisibility(View.VISIBLE);
             resendItem.setOnClickListener(v -> {
@@ -2213,6 +2242,133 @@ public class ChatActivity extends BaseCryptoActivity
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         int yOff = -(anchorView.getHeight() + menuView.getMeasuredHeight());
         popup.showAsDropDown(anchorView, 0, yOff);
+    }
+
+    // ── Forward ──────────────────────────────────────────────────────────
+
+    private void setupForwarding() {
+        forwardBar = findViewById(R.id.forward_bar);
+        forwardBarSend = findViewById(R.id.forward_bar_send);
+        findViewById(R.id.forward_bar_cancel).setOnClickListener(v -> endPicking());
+        forwardBarSend.setOnClickListener(v -> {
+            if (forwardPicks == null || forwardPicks.isEmpty()) return;
+            openForwardPicker(new ArrayList<>(forwardPicks));
+        });
+
+        forwardLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(),
+                result -> {
+                    if (result.getResultCode() != RESULT_OK) return;
+                    endPicking();
+                    // Forwarded into this very chat: show the copies.
+                    java.util.ArrayList<String> reached = result.getData() != null
+                            ? result.getData().getStringArrayListExtra(ForwardTargetActivity.RESULT_TARGETS) : null;
+                    if (reached != null && imType != null && reached.contains(imType.name() + "_" + targetId)) {
+                        loadMessages();
+                    }
+                });
+
+        endPickingOnBack = new androidx.activity.OnBackPressedCallback(false) {
+            @Override
+            public void handleOnBackPressed() {
+                endPicking();
+            }
+        };
+        getOnBackPressedDispatcher().addCallback(this, endPickingOnBack);
+
+        // While picking, a tap anywhere on a row picks it. The tap is taken at its
+        // UP, so the row's own views get a cancel instead of a click, while drags
+        // still scroll the list.
+        android.view.GestureDetector taps = new android.view.GestureDetector(this,
+                new android.view.GestureDetector.SimpleOnGestureListener() {
+                    @Override
+                    public boolean onSingleTapUp(MotionEvent e) {
+                        return true;
+                    }
+                });
+        messagesRecyclerView.addOnItemTouchListener(new RecyclerView.SimpleOnItemTouchListener() {
+            @Override
+            public boolean onInterceptTouchEvent(RecyclerView rv, MotionEvent e) {
+                if (forwardPicks == null) return false;
+                if (!taps.onTouchEvent(e) || e.getActionMasked() != MotionEvent.ACTION_UP) return false;
+                View child = rv.findChildViewUnder(e.getX(), e.getY());
+                if (child == null) return false;
+                int pos = rv.getChildAdapterPosition(child);
+                if (pos == RecyclerView.NO_POSITION || pos >= messages.size()) return false;
+                togglePick(messages.get(pos));
+                return true;
+            }
+        });
+    }
+
+    /**
+     * Whether {@code message} can be forwarded from here: the rules in MessageForward,
+     * and not a row still sealed or a nobody's file or voice, which is never actionable.
+     */
+    private boolean canForward(ImMessage message) {
+        if (message == null || message.getId() == null) return false;
+        if (!com.fc.fc_ajdk.data.fcData.MessageForward.isForwardable(message)) return false;
+        if (SealedRow.isPlaceholder(message.getContent())) return false;
+        boolean fromNobody = !message.isOutgoing(liveFid) && NobodyBoard.isKnownNobody(message.getSenderId());
+        return !(fromNobody && message.getContentType() != ContentType.TEXT);
+    }
+
+    private void openForwardPicker(List<String> messageIds) {
+        if (messageIds.isEmpty()) return;
+        hideKeyboard();
+        forwardLauncher.launch(ForwardTargetActivity.intent(this, messageIds));
+    }
+
+    /** Start picking messages to forward, with {@code first} already picked. */
+    private void beginPicking(ImMessage first) {
+        if (forwardPicks != null) return;
+        endEdit();
+        endReply();
+        hideKeyboard();
+        hideEmojiPanel();
+        forwardPicks = new java.util.LinkedHashSet<>();
+        forwardPicks.add(first.getId());
+        inputAreaVisibilityBeforePick = inputArea.getVisibility();
+        inputArea.setVisibility(View.GONE);
+        forwardBar.setVisibility(View.VISIBLE);
+        endPickingOnBack.setEnabled(true);
+        adapter.setSelection(forwardPicks);
+        updateForwardBar();
+    }
+
+    private void togglePick(ImMessage message) {
+        String id = message.getId();
+        if (id == null) return;
+        if (forwardPicks.contains(id)) {
+            forwardPicks.remove(id);
+        } else if (!canForward(message)) {
+            ToastUtils.makeText(this, getString(R.string.im_forward_not_forwardable));
+            return;
+        } else if (forwardPicks.size() >= com.fc.fc_ajdk.data.fcData.MessageForward.MAX_MESSAGES) {
+            ToastUtils.makeText(this, getString(R.string.im_forward_limit,
+                    com.fc.fc_ajdk.data.fcData.MessageForward.MAX_MESSAGES));
+            return;
+        } else {
+            forwardPicks.add(id);
+        }
+        int pos = adapter.positionOf(id);
+        if (pos >= 0) adapter.notifyItemChanged(pos);
+        updateForwardBar();
+    }
+
+    private void updateForwardBar() {
+        int n = forwardPicks != null ? forwardPicks.size() : 0;
+        forwardBarSend.setEnabled(n > 0);
+        forwardBarSend.setText(n > 0 ? getString(R.string.im_forward_selected, n) : getString(R.string.im_forward));
+    }
+
+    private void endPicking() {
+        if (forwardPicks == null) return;
+        forwardPicks = null;
+        forwardBar.setVisibility(View.GONE);
+        inputArea.setVisibility(inputAreaVisibilityBeforePick);
+        endPickingOnBack.setEnabled(false);
+        adapter.setSelection(null);
     }
 
     // ── Edit / withdraw ──────────────────────────────────────────────────

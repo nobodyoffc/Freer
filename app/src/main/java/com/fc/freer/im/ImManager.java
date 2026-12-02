@@ -954,6 +954,27 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
     }
     
     /**
+     * Forward {@code sources} (oldest first) to one thread, each as a new message of its
+     * own type from the live identity, then {@code comment} as a text after them when given.
+     * See {@link com.fc.fc_ajdk.data.fcData.MessageForward}.
+     *
+     * @return how many messages were queued
+     */
+    public int forward(List<ImMessage> sources, ImType type, String targetId, String comment) {
+        if (type == null || targetId == null || targetId.isEmpty()) return 0;
+        List<ImMessage> copies = com.fc.fc_ajdk.data.fcData.MessageForward.copiesFor(
+                sources, type, liveFid, targetId, System.currentTimeMillis());
+        if (comment != null && !comment.trim().isEmpty()) {
+            ImMessage note = ImMessage.createText(type, liveFid, targetId, comment.trim());
+            long last = copies.isEmpty() ? System.currentTimeMillis() : copies.get(copies.size() - 1).getTimestamp();
+            note.setTimestamp(last + 1);
+            copies.add(note);
+        }
+        for (ImMessage copy : copies) send(copy);
+        return copies.size();
+    }
+
+    /**
      * Retry a failed message.
      */
     public void retryMessage(String messageId) {

@@ -16,6 +16,8 @@
     <color name="stroke">#DDDDDD</color>
     <color name="outline_heavy">#111111</color>
     <color name="accent">#2196F3</color>
+    <!-- A chat row picked for forwarding -->
+    <color name="message_selected">#332196F3</color>
     <color name="primary">#1976D2</color>
     <color name="headerBackground">#908C8C</color>
     <color name="field_name">#7050A0</color>

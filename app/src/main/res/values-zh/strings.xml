@@ -2428,6 +2428,34 @@
     <string name="action_edit">编辑</string>
     <string name="action_withdraw">撤回</string>
     <string name="im_delete_for_me">仅在本机删除</string>
+    <string name="im_forward">转发</string>
+    <string name="im_select_messages">多选</string>
+    <string name="im_forward_selected">转发 (%d)</string>
+    <string name="im_forward_select_hint">点按消息以选择</string>
+    <string name="im_forward_not_forwardable">这条消息无法转发</string>
+    <string name="im_forward_limit">一次最多转发 %d 条消息</string>
+    <string name="forward_to">转发到</string>
+    <string name="forward_send">发送</string>
+    <string name="forward_send_count">发送 (%d)</string>
+    <string name="forward_no_chats">没有可转发的会话</string>
+    <string name="forward_comment_hint">附言（可选）</string>
+    <string name="forward_nothing">没有可转发的内容</string>
+    <string name="forward_summary_one">转发：%s</string>
+    <string name="forward_kind_file">[文件]</string>
+    <string name="forward_kind_voice">[语音]</string>
+    <string name="forward_kind_stream">[数据流]</string>
+    <string name="forward_confirm_files">这些会话中的所有人都将能打开转发的文件。</string>
+    <string name="forward_failed">转发失败</string>
+    <string name="forward_no_files_to_squares">广场消息不加密，因此文件不能转发到广场。</string>
+    <plurals name="forward_summary_many">
+        <item quantity="other">转发 %d 条消息</item>
+    </plurals>
+    <plurals name="forward_confirm_chats">
+        <item quantity="other">转发到 %d 个会话？</item>
+    </plurals>
+    <plurals name="forward_done">
+        <item quantity="other">已转发到 %d 个会话</item>
+    </plurals>
     <string name="im_copy_hat_json">复制 HAT JSON</string>
     <string name="im_delete_for_me_confirm">仅从本机删除这条消息？对方仍能看到。要让对方也删除，请在发送后 10 分钟内使用“撤回”。</string>
     <string name="im_amend_too_late">消息只能在发送后 10 分钟内编辑或撤回。</string>
