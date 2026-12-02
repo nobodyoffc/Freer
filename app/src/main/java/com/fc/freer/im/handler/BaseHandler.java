@@ -2,6 +2,8 @@ package com.fc.freer.im.handler;
 
 import android.content.Context;
 
+import java.util.List;
+
 import com.fc.fc_ajdk.data.fcData.ImMessage;
 import com.fc.fc_ajdk.data.fcData.ImType;
 import com.fc.fc_ajdk.fapi.client.FapiClient;
@@ -205,6 +207,108 @@ public abstract class BaseHandler {
      */
     public void setP2pSender(P2pSender sender) {
         this.p2pSender = sender;
+    }
+
+    /**
+     * Answer a symkey request the subclass has already authorised -- FIMP4V3 §5.1, FIMP2V3 §5.2,
+     * one path for teams and rooms alike.
+     *
+     * <p>One reply per version, each echoing the request ({@link #answerIdOf}). <b>A named version
+     * is answered with that version or not at all</b>: substituting the current key looks like a
+     * successful exchange, the requester stores a key it very likely already held, and the
+     * messages it cannot read stay unreadable with nothing to show why. Versions not held are
+     * absent from the answer, each with a ledger row (§9.7) -- a member asking for a version
+     * nobody holds is a stalled recovery someone can fix. The requester's pubkey is looked up
+     * once, not once per version.
+     *
+     * @return true if at least one version was shared
+     */
+    protected boolean answerSymkeys(String entityId, SymkeyStore.Asked asked,
+                                    String requesterFid, ImMessage requestMsg) {
+        String requestId = answerIdOf(requestMsg);
+        List<Long> wanted = asked.wantsCurrent()
+                ? (symkeyStore.hasSymkey(entityId)
+                        ? List.of(symkeyStore.getCurrentVersion(entityId)) : List.<Long>of())
+                : asked.versions;
+        if (wanted.isEmpty()) {
+            if (keyLedger != null) {
+                keyLedger.recordSent(entityId, 0L, requesterFid,
+                        KeyLedger.Outcome.NOT_HELD, true, requestId);
+            }
+            return false;
+        }
+
+        String pubkey = null;
+        try {
+            pubkey = fapiClient.getPubkey(requesterFid);
+        } catch (Exception e) {
+            TimberLogger.w(TAG, "Cannot get pubkey for requester %s: %s", requesterFid, e.getMessage());
+        }
+        if (pubkey == null) {
+            if (keyLedger != null) {
+                keyLedger.recordSent(entityId, wanted.get(0), requesterFid,
+                        KeyLedger.Outcome.NO_PUBKEY, true, requestId);
+            }
+            return false;
+        }
+
+        int shared = 0;
+        for (Long version : wanted) {
+            if (version == null) continue;
+            if (!symkeyStore.hasSymkey(entityId, version)) {
+                if (keyLedger != null) {
+                    keyLedger.recordSent(entityId, version, requesterFid,
+                            KeyLedger.Outcome.NOT_HELD, true, requestId);
+                }
+                continue;
+            }
+            if (shareVersion(entityId, version, requesterFid, pubkey, requestId)) shared++;
+        }
+        TimberLogger.i(TAG, "Shared %d of %d asked symkey versions of %s with %s",
+                shared, wanted.size(), entityId, requesterFid);
+        return shared > 0;
+    }
+
+    /** Seal one held version to the requester and send it; the ledger records what went. */
+    private boolean shareVersion(String entityId, long version, String requesterFid,
+                                 String pubkey, String requestId) {
+        String cipher = symkeyStore.createShareCipher(entityId, version, pubkey);
+        if (cipher == null) {
+            if (keyLedger != null) {
+                keyLedger.recordSent(entityId, version, requesterFid,
+                        KeyLedger.Outcome.NOT_HELD, true, requestId);
+            }
+            return false;
+        }
+        if (p2pSender == null) {
+            TimberLogger.w(TAG, "No P2P sender available for a symkey share");
+            return false;
+        }
+        ImMessage shareMsg = ImMessage.createSymkey(
+                ImType.P2P, liveFid, requesterFid, entityId + ":" + cipher, version);
+        shareMsg.setRequestId(requestId);
+        boolean sent = p2pSender.sendP2p(shareMsg) == com.fc.freer.im.MessageQueue.SendResult.SUCCESS;
+        if (sent && keyLedger != null) {
+            keyLedger.recordSent(entityId, version, requesterFid,
+                    KeyLedger.Outcome.SHARED, true, requestId);
+        }
+        return sent;
+    }
+
+    /**
+     * The id an answer to {@code request} must carry as its requestId.
+     *
+     * <p>FIMP4V3 §5 says the request's own id, which is what the Mac records when it asks; this
+     * app keeps its nonce in the request's requestId as well (and, from now on, as its id).
+     * Echoing only requestId sent the Mac an answer with no requestId at all, which it drops
+     * from anyone but the owner. A requestId present wins, since it is the asker saying what it
+     * will match; otherwise the id.
+     */
+    protected static String answerIdOf(ImMessage request) {
+        if (request == null) return null;
+        String requestId = request.getRequestId();
+        if (requestId != null && !requestId.isEmpty()) return requestId;
+        return request.getId();
     }
 
     public void setSymkeyRequester(SymkeyRequester requester) {

@@ -43,6 +43,13 @@ public class KeyAskStore {
     /** How long an unanswered ask is remembered. Longer than a DOCK holds anything. */
     static final long ASK_LIFETIME_MS = 30L * 24 * 60 * 60 * 1000;
 
+    /**
+     * The most request ids one ask keeps, oldest dropped first. An ask re-sent every two minutes
+     * for a month would otherwise grow without bound; an answer to a request this old is long
+     * past arriving. Matches the Mac.
+     */
+    static final int MAX_REQUEST_IDS = 64;
+
     /** Version 0: "whatever you hold now", which any version answers. */
     public static final long CURRENT = 0L;
 
@@ -121,6 +128,7 @@ public class KeyAskStore {
         ask.getAskedAt().put(fid, now);
         if (requestId != null && !ask.getRequestIds().contains(requestId)) {
             ask.getRequestIds().add(requestId);
+            while (ask.getRequestIds().size() > MAX_REQUEST_IDS) ask.getRequestIds().remove(0);
         }
         ask.setAttempts(ask.getAttempts() + 1);
         db.put(id, ask);
@@ -218,9 +226,15 @@ public class KeyAskStore {
         if (!expired.isEmpty()) db.removeList(expired);
     }
 
+    /**
+     * Counted from the <b>last</b> time anyone was asked, not the first: an ask renewed yesterday
+     * has an answer in flight, and expiring it on its first day would drop that answer as
+     * unsolicited. The Mac counts the same way.
+     */
     private static boolean isExpired(KeyAsk ask, long now) {
-        Long first = ask.getFirstAskedAt();
-        return first == null || now - first > ASK_LIFETIME_MS;
+        long last = ask.lastAskedAt();
+        if (last == 0L && ask.getFirstAskedAt() != null) last = ask.getFirstAskedAt();
+        return last == 0L || now - last > ASK_LIFETIME_MS;
     }
 
     /** One outstanding question, and everyone it has been put to. */

@@ -59,17 +59,15 @@ public class SymkeyStore {
     public static final int MAX_KEYS_PER_ENTITY = 256;
 
     /**
-     * The most versions one request is answered with.
+     * The most versions one request may name, and the most a responder answers -- FIMP4V3
+     * §5.2, FIMP2V3 §5.3.
      *
      * <p><b>A bound is a security property, not tidiness.</b> Every version answered costs the
      * responder one asymmetric seal and one message on somebody's DOCK, paid for by the
-     * responder. The cap counts versions <b>answered</b>, not named, so a request padded with
-     * versions we do not hold cannot buy a larger answer.
+     * responder (§9.8). The responder takes the first 64 named in ascending order and ignores
+     * the rest -- {@link #parseRequest} does it -- so a request padded with more gains nothing.
      */
     public static final int MAX_VERSIONS_PER_REQUEST = 64;
-
-    /** Beyond this many names in one request the rest is not even parsed. */
-    private static final int MAX_VERSIONS_PARSED = 1024;
 
     /** Row key: {@code <entityId>_<19-digit version>_<16 hex of SHA256(symkey)>}. */
     private static final int VERSION_DIGITS = 19;
@@ -415,17 +413,28 @@ public class SymkeyStore {
         String entityId = content.substring(0, colonIdx);
         if (entityId.isEmpty()) return null;
 
+        return new Asked(entityId, wantedVersions(content.substring(colonIdx + 1).split(",")));
+    }
+
+    /**
+     * The first {@link #MAX_VERSIONS_PER_REQUEST} positive versions, de-duplicated and ascending.
+     * The set never holds more than the cap, so a list of any length costs one pass and no more
+     * memory; the requester records its ask under exactly these, since an answer can only come
+     * for one of them.
+     */
+    private static List<Long> wantedVersions(String[] parts) {
         TreeSet<Long> wanted = new TreeSet<>();
-        for (String part : content.substring(colonIdx + 1).split(",")) {
-            if (wanted.size() >= MAX_VERSIONS_PARSED) break;
+        for (String part : parts) {
             try {
                 long version = Long.parseLong(part.trim());
-                if (version >= 1) wanted.add(version);
+                if (version < 1) continue;
+                wanted.add(version);
+                if (wanted.size() > MAX_VERSIONS_PER_REQUEST) wanted.pollLast();
             } catch (NumberFormatException ignored) {
                 // Skipped, not fatal -- see the note above.
             }
         }
-        return new Asked(entityId, new ArrayList<>(wanted));
+        return new ArrayList<>(wanted);
     }
 
     /** Build a request naming one version, or none when {@code version} is null. */
@@ -440,23 +449,28 @@ public class SymkeyStore {
      */
     public static String requestContent(String entityId, List<Long> versions) {
         if (entityId == null || entityId.isEmpty()) return null;
-        if (versions == null || versions.isEmpty()) return entityId;
-
-        TreeSet<Long> wanted = new TreeSet<>();
-        for (Long version : versions) {
-            if (version != null && version >= 1) wanted.add(version);
-        }
+        List<Long> wanted = wantedVersions(versions);
         if (wanted.isEmpty()) return entityId;
 
         StringBuilder sb = new StringBuilder(entityId).append(':');
-        int count = 0;
-        for (Long version : wanted) {
-            if (count >= MAX_VERSIONS_PER_REQUEST) break;
-            if (count > 0) sb.append(',');
-            sb.append(version);
-            count++;
+        for (int i = 0; i < wanted.size(); i++) {
+            if (i > 0) sb.append(',');
+            sb.append(wanted.get(i));
         }
         return sb.toString();
+    }
+
+    /** {@link #wantedVersions(String[])} for versions already in hand. */
+    public static List<Long> wantedVersions(List<Long> versions) {
+        TreeSet<Long> wanted = new TreeSet<>();
+        if (versions != null) {
+            for (Long version : versions) {
+                if (version == null || version < 1) continue;
+                wanted.add(version);
+                if (wanted.size() > MAX_VERSIONS_PER_REQUEST) wanted.pollLast();
+            }
+        }
+        return new ArrayList<>(wanted);
     }
 
     // ================= row keys =================

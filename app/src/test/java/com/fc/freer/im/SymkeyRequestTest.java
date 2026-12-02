@@ -159,9 +159,9 @@ public class SymkeyRequestTest {
     }
 
     /**
-     * The cap is a security property: every version <em>answered</em> costs the responder a seal
-     * and a message it pays to send. Counting on the answer rather than the request is what stops
-     * a list padded with versions the responder lacks buying a larger reply.
+     * The cap is a security property: every version answered costs the responder a seal and a
+     * message it pays to send (§9.8). The responder takes the first 64 named in ascending order
+     * and ignores the rest, the same rule the Mac applies.
      */
     @Test
     public void aRequestNamesAtMostTheCap() {
@@ -182,5 +182,32 @@ public class SymkeyRequestTest {
         assertEquals(TEAM + ":1,2,3", SymkeyStore.requestContent(TEAM, Arrays.asList(1L, 2L, 3L)));
         assertEquals(Collections.singletonList(1L), SymkeyStore.parseRequest(TEAM + ":1").versions);
         assertEquals(Arrays.asList(1L, 2L, 3L), SymkeyStore.parseRequest(TEAM + ":1,2,3").versions);
+    }
+
+    /** A list built elsewhere, longer than the cap and in any order, is still the first 64. */
+    @Test
+    public void aResponderTakesTheFirst64AscendingWhateverTheOrder() {
+        StringBuilder sb = new StringBuilder(TEAM).append(':');
+        for (long v = 2000; v >= 1; v--) {
+            sb.append(v);
+            if (v > 1) sb.append(',');
+        }
+        List<Long> expected = new ArrayList<>();
+        for (long v = 1; v <= SymkeyStore.MAX_VERSIONS_PER_REQUEST; v++) expected.add(v);
+        assertEquals(expected, SymkeyStore.parseRequest(sb.toString()).versions);
+    }
+
+    /**
+     * A requester records its ask under exactly what the request names, so the normaliser it uses
+     * must agree with the content it builds.
+     */
+    @Test
+    public void wantedVersionsMatchesWhatTheContentNames() {
+        List<Long> many = new ArrayList<>(Arrays.asList(0L, -1L, 7L, 7L, null));
+        for (long v = 100; v >= 1; v--) many.add(v);
+        List<Long> wanted = SymkeyStore.wantedVersions(many);
+        assertEquals(SymkeyStore.MAX_VERSIONS_PER_REQUEST, wanted.size());
+        assertEquals(wanted, SymkeyStore.parseRequest(SymkeyStore.requestContent(TEAM, many)).versions);
+        assertTrue(SymkeyStore.wantedVersions(null).isEmpty());
     }
 }

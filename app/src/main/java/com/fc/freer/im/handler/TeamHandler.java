@@ -300,108 +300,55 @@ public class TeamHandler extends BaseHandler {
         if (asked == null) return false;
         String teamId = asked.entityId;
 
-        if (!isMember(teamId, liveFid)) {
+        // A member who joined since our last sync is refused by a stale roster, and the request
+        // is gone for good. So a refusal first refreshes this team from chain -- paced, since a
+        // stranger's requests must not buy a chain query each -- and is then decided again.
+        boolean weAreIn = isMember(teamId, liveFid);
+        boolean theyAreIn = isMember(teamId, requesterFid);
+        if ((!weAreIn || !theyAreIn) && refreshFromChain(teamId)) {
+            weAreIn = isMember(teamId, liveFid);
+            theyAreIn = isMember(teamId, requesterFid);
+        }
+        if (!weAreIn) {
             TimberLogger.d(TAG, "Ignoring symkey request for team %s: not a member", teamId);
             return false;
         }
-
-        Team team = loadTeamInfo(teamId);
-        if (team == null) {
-            TimberLogger.w(TAG, "Cannot handle symkey request: team %s not found", teamId);
-            return false;
-        }
-
         // One membership check for the whole request: it is a property of the
         // asker, not of any version.
-        if (!isMember(teamId, requesterFid)) {
+        if (!theyAreIn) {
             TimberLogger.w(TAG, "Symkey request denied for team %s: %s is not a member", teamId, requesterFid);
             if (keyLedger != null) {
                 keyLedger.recordSent(teamId, 0L, requesterFid,
-                        KeyLedger.Outcome.NOT_A_MEMBER, true, requestMsg.getRequestId());
+                        KeyLedger.Outcome.NOT_A_MEMBER, true, answerIdOf(requestMsg));
             }
             return false;
         }
 
-        List<Long> wanted = asked.wantsCurrent()
-                ? (symkeyStore.hasSymkey(teamId)
-                        ? List.of(symkeyStore.getCurrentVersion(teamId)) : List.of())
-                : asked.versions;
-
-        if (wanted.isEmpty()) {
-            TimberLogger.d(TAG, "No symkey to share for team %s", teamId);
-            if (keyLedger != null) {
-                keyLedger.recordSent(teamId, 0L, requesterFid,
-                        KeyLedger.Outcome.NOT_HELD, true, requestMsg.getRequestId());
-            }
-            return false;
-        }
-
-        int shared = 0;
-        for (Long version : wanted) {
-            // The cap counts versions *answered*, not named, so a request
-            // padded with versions we lack cannot buy a larger answer.
-            if (shared >= SymkeyStore.MAX_VERSIONS_PER_REQUEST) break;
-            if (version == null) continue;
-            if (!symkeyStore.hasSymkey(teamId, version)) {
-                TimberLogger.d(TAG, "Asked for team %s symkey v%d, which is not held", teamId, version);
-                if (keyLedger != null) {
-                    keyLedger.recordSent(teamId, version, requesterFid,
-                            KeyLedger.Outcome.NOT_HELD, true, requestMsg.getRequestId());
-                }
-                continue;
-            }
-            if (shareVersion(teamId, version, requesterFid, requestMsg.getRequestId())) shared++;
-        }
-        TimberLogger.i(TAG, "Shared %d of %d asked symkey versions for team %s with %s",
-                shared, wanted.size(), teamId, requesterFid);
-        return shared > 0;
+        return answerSymkeys(teamId, asked, requesterFid, requestMsg);
     }
 
-    /** Seal one version to a member and send it. Every outcome, including a refusal, is logged. */
-    private boolean shareVersion(String teamId, long version, String requesterFid, String requestId) {
+
+    /** How often a refused request may refresh a team from chain -- the Mac's pace too. */
+    private static final long MEMBERSHIP_RECHECK_MS = 30_000L;
+    private volatile long lastMembershipRecheck = 0L;
+
+    /**
+     * Re-read one team from chain so a membership decision is made on the current record.
+     *
+     * @return true when a fresh record was stored, so the decision is worth making again
+     */
+    private boolean refreshFromChain(String teamId) {
+        long now = System.currentTimeMillis();
+        if (fapiClient == null || now - lastMembershipRecheck < MEMBERSHIP_RECHECK_MS) return false;
+        lastMembershipRecheck = now;
         try {
-            String memberPubkey = fapiClient.getPubkey(requesterFid);
-            if (memberPubkey == null) {
-                TimberLogger.w(TAG, "Cannot get pubkey for requester %s", requesterFid);
-                if (keyLedger != null) {
-                    keyLedger.recordSent(teamId, version, requesterFid,
-                            KeyLedger.Outcome.NO_PUBKEY, requestId != null, requestId);
-                }
-                return false;
-            }
-
-            String cipher = symkeyStore.createShareCipher(teamId, version, memberPubkey);
-            if (cipher == null) {
-                TimberLogger.w(TAG, "Failed to create share cipher for team %s v%d", teamId, version);
-                if (keyLedger != null) {
-                    keyLedger.recordSent(teamId, version, requesterFid,
-                            KeyLedger.Outcome.NOT_HELD, requestId != null, requestId);
-                }
-                return false;
-            }
-
-            String symkeyData = teamId + ":" + cipher;
-            ImMessage shareMsg = ImMessage.createSymkey(
-                    ImType.P2P, liveFid, requesterFid, symkeyData, version);
-            if (requestId != null) {
-                shareMsg.setRequestId(requestId);
-            }
-
-            if (p2pSender != null) {
-                com.fc.freer.im.MessageQueue.SendResult result = p2pSender.sendP2p(shareMsg);
-                TimberLogger.i(TAG, "Shared symkey v%d for team %s with member %s (result=%s)", version, teamId, requesterFid, result);
-                boolean sent = result == com.fc.freer.im.MessageQueue.SendResult.SUCCESS;
-                if (sent && keyLedger != null) {
-                    keyLedger.recordSent(teamId, version, requesterFid,
-                            KeyLedger.Outcome.SHARED, requestId != null, requestId);
-                }
-                return sent;
-            } else {
-                TimberLogger.w(TAG, "No P2P sender available for symkey share");
-                return false;
-            }
+            Team team = fapiClient.entityByIds("team", Team.class, List.of(teamId)).get(teamId);
+            if (team == null) return false;
+            team.setOnChain(true);
+            saveOnChainTeam(team);
+            return true;
         } catch (Exception e) {
-            TimberLogger.w(TAG, "Failed to share symkey with %s: %s", requesterFid, e.getMessage());
+            TimberLogger.w(TAG, "Could not refresh team %s: %s", teamId, e.getMessage());
             return false;
         }
     }

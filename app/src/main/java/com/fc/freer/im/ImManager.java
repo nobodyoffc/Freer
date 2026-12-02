@@ -1415,6 +1415,10 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
         // recently are dropped from it and the rest still go -- silencing the whole batch
         // because one of its versions was asked for a minute ago would throttle recovery
         // rather than traffic.
+        // What the request will name -- at most the first 64, ascending -- and so all that may be
+        // recorded: an ask filed under a version the content dropped would wait on an answer
+        // that cannot come, and hold its cooldown for nothing.
+        versions = SymkeyStore.wantedVersions(versions);
         List<Long> wanted = new ArrayList<>();
         if (keyAskStore == null) {
             wanted.addAll(versions);
@@ -1455,6 +1459,11 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
         ImMessage request = ImMessage.createRequest(
                 ImType.P2P, liveFid, targetFid, RequestType.SYMKEY, content);
         request.setRequestId(nonce);
+        // The nonce is the message's id too. FIMP4V3 §5 has the answer echo the request's id,
+        // which is what the Mac does, and the transport keeps an id already set -- so without
+        // this, a Mac member's answer named a FUDP id we never recorded, and mayAcceptKey
+        // dropped it whenever the Mac was not the owner.
+        request.setId(nonce);
 
         // Recorded *before* the send, never after. A send that fails then costs a two-minute
         // wait, which is the cheap side of this trade: a record written after the send could
@@ -1565,7 +1574,13 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
                         com.fc.fc_ajdk.data.fcData.RoomInfo.fromJson(message.getContent());
                 if (ri != null) {
                     roomId = ri.getId();
-                    if (senderFid != null && senderFid.equals(ri.getOwner())) isFromOwner = true;
+                    // The owner on OUR record decides, never the owner the message claims: a
+                    // member naming themselves owner used to pass here and take the room over.
+                    // Only a room we do not hold yet (an invitation, which a person decides on)
+                    // has nothing but the message's word to go by.
+                    Room known = roomHandler != null && roomId != null ? roomHandler.getRoom(roomId) : null;
+                    String owner = known != null ? known.getOwner() : ri.getOwner();
+                    if (senderFid != null && senderFid.equals(owner)) isFromOwner = true;
                 }
             } catch (Exception ignored) {}
         }
@@ -3042,6 +3057,7 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
                         entityId
                 );
                 request.setRequestId(nonce);
+                request.setId(nonce);  // answered by id per spec; see sendSymkeyRequest
 
                 // Recorded before the send, for the reason in sendSymkeyRequest: a room's
                 // details answer carries a key, so the same acceptance rule reads this.

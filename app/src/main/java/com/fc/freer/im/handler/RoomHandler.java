@@ -289,92 +289,14 @@ public class RoomHandler extends BaseHandler {
             TimberLogger.w(TAG, "Symkey request denied for room %s: %s is not a member", roomId, requesterFid);
             if (keyLedger != null) {
                 keyLedger.recordSent(roomId, 0L, requesterFid,
-                        KeyLedger.Outcome.NOT_A_MEMBER, true, requestMsg.getRequestId());
+                        KeyLedger.Outcome.NOT_A_MEMBER, true, answerIdOf(requestMsg));
             }
             return false;
         }
 
-        List<Long> wanted = asked.wantsCurrent()
-                ? (symkeyStore.hasSymkey(roomId)
-                        ? List.of(symkeyStore.getCurrentVersion(roomId)) : List.<Long>of())
-                : asked.versions;
-
-        if (wanted.isEmpty()) {
-            if (keyLedger != null) {
-                keyLedger.recordSent(roomId, 0L, requesterFid,
-                        KeyLedger.Outcome.NOT_HELD, true, requestMsg.getRequestId());
-            }
-            return false;
-        }
-
-        int shared = 0;
-        for (Long version : wanted) {
-            // Counted on versions answered, not named: a request padded with
-            // versions we lack cannot buy a larger answer (FIMP2V3 §9.8).
-            if (shared >= SymkeyStore.MAX_VERSIONS_PER_REQUEST) break;
-            if (version == null) continue;
-            if (!symkeyStore.hasSymkey(roomId, version)) {
-                TimberLogger.d(TAG, "Asked for room %s symkey v%d, which is not held", roomId, version);
-                if (keyLedger != null) {
-                    keyLedger.recordSent(roomId, version, requesterFid,
-                            KeyLedger.Outcome.NOT_HELD, true, requestMsg.getRequestId());
-                }
-                continue;
-            }
-            if (shareVersion(roomId, version, requesterFid, requestMsg.getRequestId())) shared++;
-        }
-        TimberLogger.i(TAG, "Shared %d of %d asked symkey versions for room %s with %s",
-                shared, wanted.size(), roomId, requesterFid);
-        return shared > 0;
+        return answerSymkeys(roomId, asked, requesterFid, requestMsg);
     }
 
-    /** Seal one version to a member and send it. Every outcome, including a refusal, is logged. */
-    private boolean shareVersion(String roomId, long version, String requesterFid, String requestId) {
-        try {
-            String memberPubkey = fapiClient.getPubkey(requesterFid);
-            if (memberPubkey == null) {
-                TimberLogger.w(TAG, "Cannot get pubkey for requester %s", requesterFid);
-                if (keyLedger != null) {
-                    keyLedger.recordSent(roomId, version, requesterFid,
-                            KeyLedger.Outcome.NO_PUBKEY, requestId != null, requestId);
-                }
-                return false;
-            }
-
-            String cipher = symkeyStore.createShareCipher(roomId, version, memberPubkey);
-            if (cipher == null) {
-                if (keyLedger != null) {
-                    keyLedger.recordSent(roomId, version, requesterFid,
-                            KeyLedger.Outcome.NOT_HELD, requestId != null, requestId);
-                }
-                return false;
-            }
-
-            String symkeyData = roomId + ":" + cipher;
-            ImMessage shareMsg = ImMessage.createSymkey(
-                    ImType.P2P, liveFid, requesterFid, symkeyData, version);
-            if (requestId != null) {
-                shareMsg.setRequestId(requestId);
-            }
-
-            if (p2pSender != null) {
-                SendResult result = p2pSender.sendP2p(shareMsg);
-                TimberLogger.i(TAG, "Shared symkey v%d for room %s with member %s (result=%s)", version, roomId, requesterFid, result);
-                boolean sent = result == SendResult.SUCCESS;
-                if (sent && keyLedger != null) {
-                    keyLedger.recordSent(roomId, version, requesterFid,
-                            KeyLedger.Outcome.SHARED, requestId != null, requestId);
-                }
-                return sent;
-            } else {
-                TimberLogger.w(TAG, "No P2P sender available for room symkey share");
-                return false;
-            }
-        } catch (Exception e) {
-            TimberLogger.w(TAG, "Failed to share room symkey with %s: %s", requesterFid, e.getMessage());
-            return false;
-        }
-    }
 
     /**
      * Store a symkey somebody has handed us for a room.
@@ -439,7 +361,7 @@ public class RoomHandler extends BaseHandler {
             return false;
         }
 
-        return shareRoomInfoWithRequestId(roomId, requesterFid, requestMsg.getRequestId());
+        return shareRoomInfoWithRequestId(roomId, requesterFid, answerIdOf(requestMsg));
     }
 
     // ========== Room Info Sharing ==========
@@ -617,8 +539,14 @@ public class RoomHandler extends BaseHandler {
                     TimberLogger.w(TAG, "Rejected room info from non-member %s for room %s", senderFid, roomId);
                     return false;
                 }
-                roomInfo.applyToRoom(existingRoom);
-                saveRoom(existingRoom);
+                // Only the owner may change the room (FIMP2V3 §3.5, §8.6) -- membership, owner,
+                // name and home alike; a member rewriting home would redirect where everyone's copy
+                // posts. A member's ROOM_INFO only gets here as an answer to our request, and what
+                // we asked for is the key, so the key is all that is taken from it.
+                if (senderFid.equals(existingRoom.getOwner())) {
+                    roomInfo.applyToRoom(existingRoom);
+                    saveRoom(existingRoom);
+                }
 
                 if (roomInfo.getSymkey() != null && symkeyStore != null) {
                     long version = roomInfo.getSymkeyVersion() != null ? roomInfo.getSymkeyVersion() : 1L;
