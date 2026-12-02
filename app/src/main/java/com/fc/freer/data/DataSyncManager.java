@@ -1249,6 +1249,99 @@ public class DataSyncManager {
         return copy;
     }
 
+    // ── Reusing an encrypted copy already on DISK ─────────────────────────
+
+    /**
+     * How long a copy already on DISK must still have to live for a new share to
+     * reuse it rather than upload again: the new recipients need time to fetch it.
+     */
+    public static final long REUSE_MIN_REMAINING_MS = 7L * 24 * 60 * 60 * 1000;
+
+    /** An encrypted copy of a file already on DISK, and the key that opens it. */
+    public static final class ReusableCipher {
+        public final Hat cipherHat;
+        /** The file's symkey. The caller hands it on and then wipes it. */
+        public final byte[] symkey;
+        /** Where the copy is: its cipher HAT's remote locations. */
+        public final List<String> locas;
+
+        ReusableCipher(Hat cipherHat, byte[] symkey, List<String> locas) {
+            this.cipherHat = cipherHat;
+            this.symkey = symkey;
+            this.locas = locas;
+        }
+    }
+
+    /**
+     * An encrypted copy of {@code rawHat}'s file that this identity uploaded before and
+     * that is still on DISK for at least {@link #REUSE_MIN_REMAINING_MS}, or null when
+     * there is none and the file has to be uploaded.
+     *
+     * <p>Sharing the copy's existing key with a new audience reveals nothing a fresh
+     * upload would not: the key opens only this file, which they are being given. The key
+     * is recovered from the cipher HAT's {@code kCipher} (sealed to our own pubkey); it
+     * is never stored in the clear here. Must be called off the main thread (it asks DISK).
+     */
+    public ReusableCipher findReusableCipher(Hat rawHat, byte[] prikey) {
+        if (rawHat == null || rawHat.getId() == null || prikey == null) return null;
+        List<String> cipherIds = rawHat.getCipherIds();
+        if (cipherIds == null || cipherIds.isEmpty()) return null;
+
+        // Newest upload first: it is the likeliest to still be there.
+        for (int i = cipherIds.size() - 1; i >= 0; i--) {
+            String cipherId = cipherIds.get(i);
+            Hat cipherHat = cipherId != null ? hatManager.getHatById(cipherId) : null;
+            if (cipherHat == null || !rawHat.getId().equals(cipherHat.getRawDid())) continue;
+            List<String> locas = findRemoteLocas(cipherHat);
+            if (locas.isEmpty()) continue;
+
+            byte[] symkey = openKCipher(cipherHat.getkCipher(), prikey);
+            if (symkey == null) continue;
+
+            if (isOnDiskLongEnough(cipherId, locas)) {
+                TimberLogger.i(TAG, "Reusing cipher %s on DISK for %s", briefId(cipherId), briefId(rawHat.getId()));
+                return new ReusableCipher(cipherHat, symkey, locas);
+            }
+            java.util.Arrays.fill(symkey, (byte) 0);
+        }
+        return null;
+    }
+
+    /** The symkey sealed in a cipher HAT's kCipher, or null when it does not open. */
+    private static byte[] openKCipher(String kCipherJson, byte[] prikey) {
+        if (kCipherJson == null || kCipherJson.isEmpty()) return null;
+        try {
+            CryptoDataByte k = CryptoDataByte.fromJson(kCipherJson);
+            if (k == null) return null;
+            k.setPrikeyA(prikey);
+            new Decryptor().decryptByAsyKey(k);
+            if (k.getCode() != null && k.getCode() != 0) return null;
+            byte[] symkey = k.getData();
+            return symkey != null && symkey.length == SYM_KEY_SIZE ? symkey : null;
+        } catch (Exception e) {
+            TimberLogger.w(TAG, "kCipher did not open: %s", e.getMessage());
+            return null;
+        }
+    }
+
+    /** Whether DISK still holds {@code cipherId} at one of {@code locas}, and for long enough. */
+    private boolean isOnDiskLongEnough(String cipherId, List<String> locas) {
+        long now = System.currentTimeMillis();
+        for (String loca : locas) {
+            try {
+                FapiClient client = getFapiClientForLoca(loca);
+                if (client == null) continue;
+                DiskItem item = client.diskCheck(cipherId);
+                if (item == null) continue;
+                // No expiry: carved, kept for good.
+                if (item.getExpire() == null || item.getExpire() - now >= REUSE_MIN_REMAINING_MS) return true;
+            } catch (Exception e) {
+                TimberLogger.w(TAG, "disk.check of %s at %s failed: %s", briefId(cipherId), loca, e.getMessage());
+            }
+        }
+        return false;
+    }
+
     /**
      * Gets the last error message.
      */

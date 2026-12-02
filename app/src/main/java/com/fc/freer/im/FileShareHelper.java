@@ -181,6 +181,27 @@ public class FileShareHelper {
                 onPrepared.onPrepared(msg, rawDid, fileSize);
             }
 
+            // Already uploaded by us and still on DISK: hand on that copy's key rather
+            // than upload the same file again. The key rides inside this message, which
+            // is sealed for the new chat like any other.
+            DataSyncManager.ReusableCipher reuse = findReusableCipher(rawHat);
+            if (reuse != null) {
+                try {
+                    Hat wireHat = wireHatFor(rawHat, reuse.cipherHat.getId(), reuse.locas, reuse.symkey);
+                    if (wireHat == null) {
+                        lastError = "Failed to prepare HAT for sending";
+                        return null;
+                    }
+                    // Keep the refreshed name/last-used on the stored HAT, as an upload would.
+                    hatManager.commit();
+                    if (progress != null) progress.accept(fileSize);
+                    msg.setContent(wireHat.toJson());
+                    return msg;
+                } finally {
+                    java.util.Arrays.fill(reuse.symkey, (byte) 0);
+                }
+            }
+
             DiskItem diskItem = dataSyncManager.uploadData(file, rawHat, false, null, progress);
 
             if (diskItem == null) {
@@ -196,42 +217,22 @@ public class FileShareHelper {
                 rawHat = updatedRawHat;
             }
 
-            // What goes on the wire is a detached copy of the stored HAT, without its
-            // local:// locations: those are absolute paths on this device, useless to the
-            // recipients and a needless disclosure of the sender's filesystem layout.
-            // Working on the copy also keeps the plaintext symkey out of the local HAT DB.
-            Hat wireHat = DataSyncManager.toWireHat(rawHat);
-            if (wireHat == null) {
+            // The copy just uploaded is the last cipher id the raw HAT gained.
+            List<String> cipherIds = rawHat.getCipherIds();
+            String cipherId = cipherIds != null && !cipherIds.isEmpty()
+                    ? cipherIds.get(cipherIds.size() - 1) : null;
+            Hat cipherHat = cipherId != null ? hatManager.getHatById(cipherId) : null;
+            byte[] symkey = dataSyncManager.getLastSymkey();
+            if (cipherHat == null || symkey == null) {
                 lastError = "Failed to prepare HAT for sending";
                 TimberLogger.e(TAG, lastError);
                 return null;
             }
-
-            // Set plaintext symkey so receivers can decrypt
-            byte[] symkey = dataSyncManager.getLastSymkey();
-            if (symkey != null) {
-                wireHat.setKey(Hex.toHex(symkey));
-            }
-
-            // Copy cipher HAT's DISK locations into wireHat so receivers know where to download
-            List<String> cipherIds = wireHat.getCipherIds();
-            if (cipherIds != null) {
-                for (String cipherId : cipherIds) {
-                    Hat cipherHat = hatManager.getHatById(cipherId);
-                    if (cipherHat != null && cipherHat.getLocas() != null) {
-                        List<String> wireLocas = wireHat.getLocas();
-                        if (wireLocas == null) {
-                            wireLocas = new java.util.ArrayList<>();
-                        }
-                        for (String loca : cipherHat.getLocas()) {
-                            if (loca != null && !DataSyncManager.isLocalLoca(loca)
-                                    && !wireLocas.contains(loca)) {
-                                wireLocas.add(loca);
-                            }
-                        }
-                        wireHat.setLocas(wireLocas);
-                    }
-                }
+            Hat wireHat = wireHatFor(rawHat, cipherId, cipherHat.getLocas(), symkey);
+            if (wireHat == null) {
+                lastError = "Failed to prepare HAT for sending";
+                TimberLogger.e(TAG, lastError);
+                return null;
             }
 
             // Refresh the message content with the finalized HAT (symkey + locas).
@@ -246,6 +247,48 @@ public class FileShareHelper {
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────
+
+    /** A copy of this file we uploaded before and DISK still holds, or null. */
+    private DataSyncManager.ReusableCipher findReusableCipher(Hat rawHat) {
+        if (rawHat.getCipherIds() == null || rawHat.getCipherIds().isEmpty()) return null;
+        com.fc.freer.model.Setting setting =
+                com.fc.freer.initiate.SettingManager.getInstance().getCurrentSetting();
+        // The Setting's cached prikey itself, not a copy: never wipe it.
+        byte[] prikey = setting != null ? setting.decryptPrikey() : null;
+        if (prikey == null) return null;
+        try {
+            return dataSyncManager.findReusableCipher(rawHat, prikey);
+        } catch (Exception e) {
+            TimberLogger.w(TAG, "Could not look for a reusable copy: %s", e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * What goes on the wire: a detached copy of the stored HAT naming exactly ONE
+     * encrypted copy -- the one {@code symkey} opens -- with that copy's DISK locations.
+     * Listing every copy ever uploaded alongside one key would send recipients to copies
+     * the key cannot open. No local:// locations: they are absolute paths on this device,
+     * useless to recipients and a needless disclosure of its filesystem layout. Working on
+     * the copy keeps the plaintext symkey out of the local HAT DB.
+     */
+    private static Hat wireHatFor(Hat rawHat, String cipherId, List<String> cipherLocas, byte[] symkey) {
+        Hat wireHat = DataSyncManager.toWireHat(rawHat);
+        if (wireHat == null) return null;
+        wireHat.setKey(Hex.toHex(symkey));
+        wireHat.setCipherIds(new java.util.ArrayList<>(Collections.singletonList(cipherId)));
+        List<String> locas = wireHat.getLocas() != null
+                ? new java.util.ArrayList<>(wireHat.getLocas()) : new java.util.ArrayList<>();
+        if (cipherLocas != null) {
+            for (String loca : cipherLocas) {
+                if (loca != null && !DataSyncManager.isLocalLoca(loca) && !locas.contains(loca)) {
+                    locas.add(loca);
+                }
+            }
+        }
+        wireHat.setLocas(locas);
+        return wireHat;
+    }
 
     private String resolveFileName(Uri uri) {
         String name = null;
