@@ -35,6 +35,7 @@ public class KeyCardContainer {
     private final ChooseMode chooseMode;
     private OnKeyListChangedListener onKeyListChangedListener;
     private OnKeyClickedListener onKeyClickedListener;
+    private OnKeyClickedListener onInfoClickedListener;
     private List<MenuItem> menuItems;
     private OnMenuItemClickListener onMenuItemClickListener;
     private boolean showDefaultMenuItems = true;
@@ -85,6 +86,14 @@ public class KeyCardContainer {
 
     public void setOnKeyClickedListener(OnKeyClickedListener listener) {
         this.onKeyClickedListener = listener;
+    }
+
+    /**
+     * Shows an info icon on each card added afterwards; tapping it calls the listener
+     * (e.g. to fetch and show the FID's on-chain details). Null hides the icon.
+     */
+    public void setOnInfoClickedListener(OnKeyClickedListener listener) {
+        this.onInfoClickedListener = listener;
     }
 
     public void setMenuItems(List<MenuItem> menuItems) {
@@ -367,6 +376,12 @@ public class KeyCardContainer {
         }
 
         keyId.setText(keyInfo.getId());
+
+        ImageView infoButton = cardView.findViewById(R.id.key_info);
+        if (infoButton != null && onInfoClickedListener != null) {
+            infoButton.setVisibility(VISIBLE);
+            infoButton.setOnClickListener(v -> onInfoClickedListener.onKeyClicked(keyInfo));
+        }
 
         // Handle CID metrics visibility and values
         LinearLayout cidMetricsLayout = cardView.findViewById(R.id.cid_metrics_layout);

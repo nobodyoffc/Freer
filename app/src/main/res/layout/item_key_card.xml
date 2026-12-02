@@ -138,6 +138,17 @@
     </LinearLayout>
 
     <ImageView
+        android:id="@+id/key_info"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:padding="8dp"
+        android:layout_gravity="center_vertical"
+        android:src="@drawable/ic_info"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:visibility="gone"
+        android:contentDescription="@string/detail"/>
+
+    <ImageView
         android:id="@+id/key_clear"
         android:layout_width="24dp"
         android:layout_height="24dp"

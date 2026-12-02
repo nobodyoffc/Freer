@@ -19,6 +19,7 @@ import com.fc.freer.onboarding.PendingIdentityCarve;
 import com.fc.freer.onboarding.PendingIdentityCarves;
 import com.fc.freer.BaseCryptoActivity;
 import com.fc.freer.utils.ChooseMode;
+import com.fc.freer.utils.FreerDetailLauncher;
 import com.fc.freer.utils.KeyCardContainer;
 import com.fc.freer.utils.ToastUtils;
 
@@ -114,6 +115,7 @@ public class SetMasterActivity extends BaseCryptoActivity {
         // Initialize search KeyCardContainer with single choice and clickToReturn enabled
 
         keyCardContainer = new KeyCardContainer(this, searchResultsLayout, ChooseMode.CHOOSE_ONE_RETURN);
+        keyCardContainer.setOnInfoClickedListener(keyInfo -> FreerDetailLauncher.show(this, fapiClient, keyInfo.getId()));
         keyCardContainer.setOnKeyClickedListener(this::onMasterSelected);
         keyCardContainer.setOnMenuItemClickListener(this::onMenuItemClicked);
     }

@@ -19,6 +19,7 @@ import androidx.activity.OnBackPressedCallback;
 import com.fc.fc_ajdk.data.fchData.Freer;
 import com.fc.freer.BaseCryptoActivity;
 import com.fc.freer.utils.ChooseMode;
+import com.fc.freer.utils.FreerDetailLauncher;
 import com.fc.freer.utils.KeyCardContainer;
 import com.fc.freer.utils.ToastUtils;
 
@@ -124,6 +125,7 @@ public class AddFidActivity extends BaseCryptoActivity {
         List<com.fc.freer.ui.MenuItem> menuItems = new ArrayList<>();
         menuItems.add(com.fc.freer.ui.MenuItem.createDetailMenuItem(this));
         keyCardContainer = new KeyCardContainer(this, searchResultsLayout, ChooseMode.CHOOSE_ONE_RETURN, menuItems);
+        keyCardContainer.setOnInfoClickedListener(keyInfo -> FreerDetailLauncher.show(this, fapiClient, keyInfo.getId()));
         keyCardContainer.setOnKeyClickedListener(this::onFidSelected);
         keyCardContainer.setOnMenuItemClickListener(this::onMenuItemClicked);
 

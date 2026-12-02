@@ -35,6 +35,7 @@ import com.fc.freer.ui.MenuItem;
 import com.fc.freer.ui.WaitingDialog;
 import com.fc.freer.utils.ApiCenter;
 import com.fc.freer.utils.ChooseMode;
+import com.fc.freer.utils.FreerDetailLauncher;
 import com.fc.freer.utils.KeyCardContainer;
 import com.fc.freer.utils.ToastUtils;
 
@@ -186,6 +187,7 @@ public class SearchFidsOnChainActivity extends BaseCryptoActivity {
         List<MenuItem> menuItems = new ArrayList<>();
         menuItems.add(MenuItem.createDetailMenuItem(this));
         keyCardContainer = new KeyCardContainer(this, searchResultsLayout, containerMode, menuItems, true);
+        keyCardContainer.setOnInfoClickedListener(keyInfo -> FreerDetailLauncher.show(this, fapiClient, keyInfo.getId()));
 
         if (chooseMode == ChooseMode.CHOOSE_ONE_RETURN) {
             keyCardContainer.setOnKeyClickedListener(this::onSingleFidSelected);
