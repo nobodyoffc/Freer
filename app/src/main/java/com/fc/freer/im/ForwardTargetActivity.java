@@ -105,6 +105,7 @@ public class ForwardTargetActivity extends BaseCryptoActivity
         RecyclerView list = findViewById(R.id.conversations_recycler_view);
         adapter = new ConversationAdapter(shownTargets, this);
         adapter.setSelectionMode(true);
+        adapter.setShowTypeMarks(true);
         list.setLayoutManager(new LinearLayoutManager(this));
         list.setAdapter(adapter);
 
@@ -232,12 +233,20 @@ public class ForwardTargetActivity extends BaseCryptoActivity
         for (Conversation conv : allTargets) {
             if (q.isEmpty()
                     || (conv.getDisplayName() != null && conv.getDisplayName().toLowerCase().contains(q))
-                    || conv.getTargetId().toLowerCase().contains(q)) {
+                    || conv.getTargetId().toLowerCase().contains(q)
+                    || labelMatches(conv, q)) {
                 shownTargets.add(conv);
             }
         }
         adapter.notifyDataSetChanged();
         emptyText.setVisibility(shownTargets.isEmpty() ? View.VISIBLE : View.GONE);
+    }
+
+    /** A person's Contacts label, shown under their name, finds them too. */
+    private static boolean labelMatches(Conversation conv, String q) {
+        if (conv.getType() != ImType.P2P) return false;
+        String label = com.fc.freer.contact.ContactLabel.of(conv.getTargetId());
+        return label != null && label.toLowerCase().contains(q);
     }
 
     @Override

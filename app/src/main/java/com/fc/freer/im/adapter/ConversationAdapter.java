@@ -43,6 +43,8 @@ public class ConversationAdapter extends RecyclerView.Adapter<ConversationAdapte
     }
     private final OnConversationClickListener listener;
     private boolean selectionMode = false;
+    /** Mark each row with its kind of chat — for a list that mixes them. */
+    private boolean showTypeMarks = false;
     private final Set<String> selectedIds = new HashSet<>();
     private final Set<String> unavailableTargetIds = new HashSet<>();
     private final Set<String> pendingTargetIds = new HashSet<>();
@@ -59,6 +61,11 @@ public class ConversationAdapter extends RecyclerView.Adapter<ConversationAdapte
     public ConversationAdapter(List<Conversation> conversations, OnConversationClickListener listener) {
         this.conversations = conversations;
         this.listener = listener;
+    }
+
+    public void setShowTypeMarks(boolean show) {
+        this.showTypeMarks = show;
+        notifyDataSetChanged();
     }
 
     public void setSelectionMode(boolean selectionMode) {
@@ -400,6 +407,16 @@ public class ConversationAdapter extends RecyclerView.Adapter<ConversationAdapte
             } else {
                 metricsLayout.setVisibility(View.GONE);
                 typeIndicator.setVisibility(View.GONE);
+            }
+            if (adapter.showTypeMarks && conversation.getType() != null) {
+                // The same icons as the home screen's chat buttons.
+                switch (conversation.getType()) {
+                    case P2P -> typeIndicator.setImageResource(R.drawable.ic_talk);
+                    case SQUARE -> typeIndicator.setImageResource(R.drawable.ic_group);
+                    case TEAM -> typeIndicator.setImageResource(R.drawable.ic_team);
+                    case ROOM -> typeIndicator.setImageResource(R.drawable.ic_room);
+                }
+                typeIndicator.setVisibility(View.VISIBLE);
             }
             
             itemView.setOnClickListener(v -> {
