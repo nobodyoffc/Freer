@@ -374,10 +374,7 @@ public class KeyTools {
     }
 
     public static String hash160ToBtcBech32Addr(String hash160Hex) {
-        byte[] b = Hex.fromHex(hash160Hex);
-        byte[] d = {0x00};
-        byte[] addrRaw = hash160ToAddrBytes(b,d);
-        return org.bitcoinj.core.Bech32.encode("bc", addrRaw);
+        return BtcAddrConverter.hash160ToBech32(Hex.fromHex(hash160Hex));
     }
 
    public static String hash160ToBtcBech32Addr(byte[] hash160Bytes) {
