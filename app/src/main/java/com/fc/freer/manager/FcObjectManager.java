@@ -247,6 +247,18 @@ public class FcObjectManager extends FcManager<FcObject> {
         }
     }
 
+    /**
+     * Marks the news newer than the last seen height as new. With {@code remember}, the chain's
+     * best height becomes the last seen one, so the same news is not new next time.
+     */
+    public void markNewNews(List<News> newsItems, boolean remember) {
+        if (newsItems == null) return;
+        markNewNewsItems(newsItems);
+        if (!remember) return;
+        FapiClient fapiClient = loadFapiClient();
+        if (fapiClient != null) updateLastHeightIfNeeded("refresh", null, fapiClient);
+    }
+
     private void markNewNewsItems(List<News> newsItems) {
         if (newsItems.isEmpty()) {
             return;

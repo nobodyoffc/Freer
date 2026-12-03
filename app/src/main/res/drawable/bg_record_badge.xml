@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A small direction badge on a list row's avatar: accent dot, ringed in the card colour. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <solid android:color="@color/accent" />
+    <stroke
+        android:width="1.5dp"
+        android:color="@color/cash_card_dark_background" />
+</shape>

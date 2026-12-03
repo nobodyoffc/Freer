@@ -43,6 +43,17 @@
         <item name="android:padding">8dp</item>
     </style>
 
+    <!-- A small icon in a list row's action column (RecordListActivity). -->
+    <style name="RecordRowIcon">
+        <item name="android:layout_width">32dp</item>
+        <item name="android:layout_height">32dp</item>
+        <item name="android:layout_marginTop">2dp</item>
+        <item name="android:background">@android:color/transparent</item>
+        <item name="android:padding">3dp</item>
+        <item name="android:scaleType">fitCenter</item>
+        <item name="android:visibility">gone</item>
+    </style>
+
     <style name="SmallImageButton" parent="ImageButtonStyle">
         <item name="android:layout_width">32dp</item>
         <item name="android:layout_height">32dp</item>

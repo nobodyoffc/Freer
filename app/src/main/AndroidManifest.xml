@@ -113,12 +113,6 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
-            android:name="com.fc.freer.secret.SecretDeletedActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustResize" />
-
-        <activity
             android:name="com.fc.freer.secret.CreateSecretActivity"
             android:exported="false"
             android:screenOrientation="portrait"
@@ -570,12 +564,6 @@
             android:windowSoftInputMode="adjustResize"/>
 
         <activity
-            android:name="com.fc.freer.contact.ContactDeletedActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustResize"/>
-
-        <activity
             android:name="com.fc.freer.contact.CreateContactActivity"
             android:exported="false"
             android:screenOrientation="portrait"
@@ -623,12 +611,6 @@
             android:windowSoftInputMode="adjustResize"/>
 
         <activity
-            android:name="com.fc.freer.mail.MailDeletedActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustResize"/>
-
-        <activity
             android:name="com.fc.freer.mail.ReadMailActivity"
             android:exported="false"
             android:screenOrientation="portrait"
@@ -666,18 +648,6 @@
 
         <activity
             android:name="com.fc.freer.home.DestroyProofActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustResize"/>
-
-        <activity
-            android:name="com.fc.freer.home.ProofDestroyedActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustResize"/>
-
-        <activity
-            android:name="com.fc.freer.home.HiddenProofActivity"
             android:exported="false"
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"/>
@@ -755,18 +725,6 @@
             android:windowSoftInputMode="adjustResize"/>
 
         <activity
-            android:name="com.fc.freer.home.HiddenAppActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustResize"/>
-
-        <activity
-            android:name="com.fc.freer.home.StoppedAppActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustResize"/>
-
-        <activity
             android:name="com.fc.freer.home.ProtocolActivity"
             android:exported="false"
             android:screenOrientation="portrait"
@@ -815,18 +773,6 @@
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"/>
 
-        <activity
-            android:name="com.fc.freer.home.HiddenProtocolActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustResize"/>
-
-        <activity
-            android:name="com.fc.freer.home.StoppedProtocolActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustResize"/>
-
         <!-- Code CRUD Activities -->
         <activity
             android:name="com.fc.freer.home.CreateCodeActivity"
@@ -854,18 +800,6 @@
 
         <activity
             android:name="com.fc.freer.home.RecoverCodeActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustResize"/>
-
-        <activity
-            android:name="com.fc.freer.home.HiddenCodeActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustResize"/>
-
-        <activity
-            android:name="com.fc.freer.home.StoppedCodeActivity"
             android:exported="false"
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"/>
@@ -901,24 +835,7 @@
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"/>
 
-        <activity
-            android:name="com.fc.freer.home.HiddenServiceActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustResize"/>
-
-        <activity
-            android:name="com.fc.freer.home.StoppedServiceActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustResize"/>
-
         <!-- Token Activities -->
-        <activity
-            android:name="com.fc.freer.home.MyTokenActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustResize"/>
 
         <activity
             android:name="com.fc.freer.home.TokensActivity"
@@ -945,11 +862,8 @@
         <activity
             android:name="com.fc.freer.work.WorksActivity"
             android:exported="false"
-            android:screenOrientation="portrait"/>
-        <activity
-            android:name="com.fc.freer.favorite.FavoritesActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"/>
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize"/>
 
         <activity
             android:name="com.fc.freer.work.WorkDetailActivity"
@@ -982,24 +896,6 @@
 
         <activity
             android:name="com.fc.freer.home.IssueTokenActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustResize"/>
-
-        <activity
-            android:name="com.fc.freer.home.HiddenTokenActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustResize"/>
-
-        <activity
-            android:name="com.fc.freer.home.HiddenTokenHolderActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustResize"/>
-
-        <activity
-            android:name="com.fc.freer.home.ClosedTokensActivity"
             android:exported="false"
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"/>

@@ -144,8 +144,8 @@ public class WorkManagerTest {
 
     @Test
     public void searchKeepsPublisherAndDeletedClausesTogether() {
-        JsonObject deleted = parse(com.fc.fc_ajdk.utils.JsonUtils.toJson(WorkManager.searchFcdsl(
-                WorkKind.TEXT, WorkManager.Tab.DELETED, "FID1", "cat", null, null, 20)));
+        JsonObject deleted = parse(com.fc.fc_ajdk.utils.JsonUtils.toJson(WorkManager.listFcdsl(
+                WorkKind.TEXT, WorkManager.Tab.DELETED, "FID1", "cat", null, null, false, null, 20)));
         JsonObject query = deleted.getAsJsonObject("query");
         assertEquals("cat", query.getAsJsonObject("match").get("value").getAsString());
         assertTrue(query.getAsJsonObject("match").getAsJsonArray("fields").toString().contains("type"));
@@ -153,12 +153,31 @@ public class WorkManagerTest {
         assertEquals("deleted", deleted.getAsJsonObject("filter").getAsJsonObject("terms")
                 .getAsJsonArray("fields").get(0).getAsString());
 
-        JsonObject discover = parse(com.fc.fc_ajdk.utils.JsonUtils.toJson(WorkManager.searchFcdsl(
-                WorkKind.VIDEO, WorkManager.Tab.DISCOVER, "FID1", "cat", WorkManager.SearchField.TITLE, null, 20)));
+        JsonObject discover = parse(com.fc.fc_ajdk.utils.JsonUtils.toJson(WorkManager.listFcdsl(
+                WorkKind.VIDEO, WorkManager.Tab.DISCOVER, "FID1", "cat", WorkManager.SearchField.TITLE, null, false, null, 20)));
         JsonObject q = discover.getAsJsonObject("query");
         assertFalse(q.has("terms"));
         assertEquals("[\"title\"]", q.getAsJsonObject("match").getAsJsonArray("fields").toString());
         assertTrue(discover.has("except"));
+    }
+
+    @Test
+    public void listSortsByTheChosenFieldThenIdAndPagesFromTheServerCursor() {
+        JsonObject mine = parse(com.fc.fc_ajdk.utils.JsonUtils.toJson(WorkManager.listFcdsl(
+                WorkKind.IMAGE, WorkManager.Tab.MINE, "FID1", null, null, "tRate", true,
+                Arrays.asList("4.5", ID), 20)));
+        assertEquals("FID1", mine.getAsJsonObject("query").getAsJsonObject("terms")
+                .getAsJsonArray("values").get(0).getAsString());
+        assertFalse(mine.getAsJsonObject("query").has("match"));
+        String sort = mine.getAsJsonArray("sort").toString();
+        assertTrue(sort, sort.indexOf("tRate") >= 0 && sort.indexOf("tRate") < sort.indexOf("\"id\""));
+        assertTrue(sort, sort.toLowerCase().contains("asc"));
+        assertEquals("[\"4.5\",\"" + ID + "\"]", mine.getAsJsonArray("after").toString());
+
+        JsonObject discover = parse(com.fc.fc_ajdk.utils.JsonUtils.toJson(WorkManager.listFcdsl(
+                WorkKind.TEXT, WorkManager.Tab.DISCOVER, "FID1", null, null, null, false, null, 20)));
+        assertFalse(discover.has("query"));
+        assertTrue(discover.getAsJsonArray("sort").toString().contains("lastHeight"));
     }
 
     @Test

@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.cardview.widget.CardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_margin="4dp"
+    android:foreground="?attr/selectableItemBackground"
+    app:cardBackgroundColor="@color/cash_card_dark_background"
+    app:cardCornerRadius="8dp"
+    app:cardElevation="4dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:padding="8dp">
+
+        <CheckBox
+            android:id="@+id/record_check"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical"
+            android:visibility="gone" />
+
+        <FrameLayout
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:layout_gravity="center_vertical"
+            android:layout_marginEnd="8dp">
+
+            <!-- Round for a person's avatar, rounded corners for a picture; set per row. -->
+            <com.google.android.material.imageview.ShapeableImageView
+                android:id="@+id/record_thumb"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="centerCrop" />
+
+            <ImageView
+                android:id="@+id/record_badge"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:layout_gravity="bottom|end"
+                android:background="@drawable/bg_record_badge"
+                android:contentDescription="@string/record_mail_sent"
+                android:padding="4dp"
+                android:src="@drawable/ic_arrow_top_right"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/record_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/field_name"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/record_summary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:textColor="@color/hint"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/record_meta"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="middle"
+                android:maxLines="1"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <ImageButton
+                android:id="@+id/record_action_status"
+                style="@style/RecordRowIcon"
+                android:contentDescription="@string/on_chain_status"
+                android:src="@drawable/ic_on_chain" />
+
+            <ImageButton
+                android:id="@+id/record_action_edit"
+                style="@style/RecordRowIcon"
+                android:contentDescription="@string/edit"
+                android:src="@drawable/ic_edit" />
+
+            <ImageButton
+                android:id="@+id/record_action_rate"
+                style="@style/RecordRowIcon"
+                android:contentDescription="@string/rate"
+                android:src="@drawable/ic_good" />
+
+            <ImageButton
+                android:id="@+id/record_favorite"
+                style="@style/RecordRowIcon"
+                android:contentDescription="@string/favorites_add"
+                android:src="@drawable/ic_bookmark" />
+
+            <ImageView
+                android:id="@+id/record_drag"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:contentDescription="@string/favorites_drag"
+                android:padding="6dp"
+                android:src="@drawable/ic_drag_handle"
+                android:visibility="gone" />
+        </LinearLayout>
+    </LinearLayout>
+</androidx.cardview.widget.CardView>

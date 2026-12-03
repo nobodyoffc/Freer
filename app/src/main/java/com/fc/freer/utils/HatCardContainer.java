@@ -620,7 +620,7 @@ public class HatCardContainer {
     }
 
     // ============================================================
-    // In-place sorting methods (matching NewsCardContainer pattern)
+    // In-place sorting methods
     // ============================================================
 
     /**

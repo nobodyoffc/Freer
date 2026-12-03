@@ -24,6 +24,7 @@ import com.fc.fc_ajdk.utils.TimberLogger;
 import com.fc.freer.R;
 import com.fc.freer.data.DataSyncManager;
 import com.fc.freer.tx.TxSender;
+import com.fc.freer.listing.ChainPage;
 import com.fc.freer.utils.ApiCenter;
 import com.fc.freer.work.WorkKind;
 
@@ -61,38 +62,6 @@ public final class WorkManager {
 
     // ---- lists ----
 
-    /** One page of a tab, newest first, after {@code after} (null for the first page). Blocking. */
-    public static List<Work> search(WorkKind kind, Tab tab, String fid, Work after, int size) {
-        FapiClient client = fapiClient();
-        if (client == null) return null;
-        Fcdsl fcdsl = new Fcdsl();
-        fcdsl.addSize(size);
-        switch (tab) {
-            case MINE:
-                fcdsl.addNewQuery().addNewTerms().addNewFields(FieldNames.PUBLISHER).addNewValues(fid);
-                fcdsl.addNewExcept().addNewTerms().addNewFields(FieldNames.DELETED).addNewValues(Values.TRUE);
-                break;
-            case DELETED:
-                fcdsl.addNewQuery().addNewTerms().addNewFields(FieldNames.PUBLISHER).addNewValues(fid);
-                fcdsl.addNewFilter().addNewTerms().addNewFields(FieldNames.DELETED).addNewValues(Values.TRUE);
-                break;
-            case DISCOVER:
-            default:
-                fcdsl.addNewExcept().addNewTerms().addNewFields(FieldNames.DELETED).addNewValues(Values.TRUE);
-                break;
-        }
-        fcdsl.addSort(FieldNames.LAST_HEIGHT, Values.DESC).addSort(FieldNames.ID, Values.DESC);
-        if (after != null && after.getLastHeight() != null && after.getId() != null) {
-            fcdsl.addAfter(Arrays.asList(String.valueOf(after.getLastHeight()), after.getId()));
-        }
-        try {
-            return client.entitySearch(kind.index, fcdsl, Work.class);
-        } catch (Exception e) {
-            TimberLogger.w(TAG, "search %s %s: %s", kind, tab, e.getMessage());
-            return null;
-        }
-    }
-
     /** The fields a chain search may look in; {@code null} in {@link #searchChain} means all of them. */
     public enum SearchField {
         TITLE(FieldNames.TITLE), SUMMARY("summary"), PUBLISHER(FieldNames.PUBLISHER), AUTHORS("authors"),
@@ -113,69 +82,60 @@ public final class WorkManager {
     }
 
     /**
-     * One page of a chain search within {@code tab}'s scope — Mine is this FID's live works,
-     * Deleted its deleted ones, Discover everyone's live ones — newest first. Blocking.
+     * One page of {@code tab}: Mine is this FID's live works, Deleted its deleted ones, Discover
+     * everyone's live ones. With {@code text} it is a chain search in {@code field} (all fields
+     * when null). Sorted by {@code sortField} (the index field; null for the last update) in the
+     * given direction, then by id. {@code after} is the previous page's {@link ChainPage#last}.
+     * Null on failure. Blocking.
      */
-    public static PageList searchChain(WorkKind kind, Tab tab, String fid, String text, SearchField field,
-                                         Work after, int size) {
-        FapiClient client = fapiClient();
-        if (client == null) return null;
-        Fcdsl fcdsl = searchFcdsl(kind, tab, fid, text, field, after, size);
-        try {
-            List<Work> rows = client.entitySearch(kind.index, fcdsl, Work.class);
-            if (rows == null) return null;
-            // A server whose filters are lax must not put another FID's row under Mine.
-            List<Work> kept = new ArrayList<>();
-            for (Work row : rows) {
-                boolean deleted = Boolean.TRUE.equals(row.getDeleted());
-                if (tab != Tab.DISCOVER && (fid == null || !fid.equals(row.getPublisher()))) continue;
-                if (deleted != (tab == Tab.DELETED)) continue;
-                kept.add(row);
-            }
-            // Paging goes on from the last row the server returned, kept or not.
-            return new PageList(kept, rows.size(), rows.isEmpty() ? null : rows.get(rows.size() - 1));
-        } catch (Exception e) {
-            TimberLogger.w(TAG, "searchChain %s: %s", kind, e.getMessage());
-            return null;
+    public static ChainPage<Work> page(WorkKind kind, Tab tab, String fid, String text, SearchField field,
+                                       String sortField, boolean ascending, List<String> after, int size) {
+        Fcdsl fcdsl = listFcdsl(kind, tab, fid, text, field, sortField, ascending, after, size);
+        ChainPage<Work> page = ChainPage.search(kind.index, fcdsl, Work.class);
+        if (page == null) return null;
+        // A server whose filters are lax must not put another FID's row under Mine.
+        List<Work> kept = new ArrayList<>();
+        for (Work row : page.rows) {
+            boolean deleted = Boolean.TRUE.equals(row.getDeleted());
+            if (tab != Tab.DISCOVER && (fid == null || !fid.equals(row.getPublisher()))) continue;
+            if (deleted != (tab == Tab.DELETED)) continue;
+            kept.add(row);
         }
+        return page.keeping(kept);
     }
 
-    /** The query {@link #searchChain} sends. */
-    static Fcdsl searchFcdsl(WorkKind kind, Tab tab, String fid, String text, SearchField field, Work after, int size) {
+    /** The query {@link #page} sends. */
+    static Fcdsl listFcdsl(WorkKind kind, Tab tab, String fid, String text, SearchField field,
+                           String sortField, boolean ascending, List<String> after, int size) {
         Fcdsl fcdsl = new Fcdsl();
         fcdsl.addSize(size);
-        List<String> names = new ArrayList<>();
-        if (field != null) {
-            names.add(field.name);
-        } else {
-            for (SearchField f : SearchField.of(kind)) names.add(f.name);
+        com.fc.fc_ajdk.data.apipData.FcQuery query = null;
+        if (text != null && !text.isEmpty()) {
+            List<String> names = new ArrayList<>();
+            if (field != null) {
+                names.add(field.name);
+            } else {
+                for (SearchField f : SearchField.of(kind)) names.add(f.name);
+            }
+            query = fcdsl.addNewQuery();
+            query.addNewMatch().addNewFields(names.toArray(new String[0])).addNewValue(text);
         }
-        com.fc.fc_ajdk.data.apipData.FcQuery query = fcdsl.addNewQuery();
-        query.addNewMatch().addNewFields(names.toArray(new String[0])).addNewValue(text);
         // In the query beside the match: a second addNewFilter would replace the first.
-        if (tab != Tab.DISCOVER) query.addNewTerms().addNewFields(FieldNames.PUBLISHER).addNewValues(fid);
+        if (tab != Tab.DISCOVER) {
+            if (query == null) query = fcdsl.addNewQuery();
+            query.addNewTerms().addNewFields(FieldNames.PUBLISHER).addNewValues(fid);
+        }
         if (tab == Tab.DELETED) {
             fcdsl.addNewFilter().addNewTerms().addNewFields(FieldNames.DELETED).addNewValues(Values.TRUE);
         } else {
             fcdsl.addNewExcept().addNewTerms().addNewFields(FieldNames.DELETED).addNewValues(Values.TRUE);
         }
-        fcdsl.addSort(FieldNames.LAST_HEIGHT, Values.DESC).addSort(FieldNames.ID, Values.DESC);
-        if (after != null && after.getLastHeight() != null && after.getId() != null) {
-            fcdsl.addAfter(Arrays.asList(String.valueOf(after.getLastHeight()), after.getId()));
-        }
+        String order = ascending ? Values.ASC : Values.DESC;
+        String by = sortField == null ? FieldNames.LAST_HEIGHT : sortField;
+        fcdsl.addSort(by, order);
+        if (!FieldNames.ID.equals(by)) fcdsl.addSort(FieldNames.ID, order);
+        if (after != null && !after.isEmpty()) fcdsl.addAfter(after);
         return fcdsl;
-    }
-
-    /** A page whose rows were filtered here: it still knows how many came and where to go on. */
-    public static final class PageList extends ArrayList<Work> {
-        public final int serverCount;
-        public final Work serverLast;
-
-        PageList(List<Work> rows, int serverCount, Work serverLast) {
-            super(rows);
-            this.serverCount = serverCount;
-            this.serverLast = serverLast;
-        }
     }
 
     // ---- following ----
@@ -229,8 +189,9 @@ public final class WorkManager {
 
     /** {@code fid}'s latest live works, newest first: a newly followed FID's backlog. Blocking. */
     public static FeedPage latest(WorkKind kind, String fid, int size) {
-        List<Work> rows = search(kind, Tab.MINE, fid, null, size);
-        if (rows == null) return null;
+        ChainPage<Work> page = page(kind, Tab.MINE, fid, null, null, null, false, null, size);
+        if (page == null) return null;
+        List<Work> rows = page.rows;
         FapiClient client = fapiClient();
         return new FeedPage(rows, client == null ? null : client.getCachedBestHeight());
     }

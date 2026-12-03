@@ -420,8 +420,7 @@ public class HomeActivity extends AppCompatActivity {
             View tokenView = findViewById(R.id.menu_token);
             if (tokenView != null) {
                 tokenView.setOnClickListener(v -> {
-                    // Launch MyTokenActivity
-                    Intent intent = new Intent(HomeActivity.this, MyTokenActivity.class);
+                    Intent intent = new Intent(HomeActivity.this, TokensActivity.class);
                     startActivity(intent);
                 });
             } else {
