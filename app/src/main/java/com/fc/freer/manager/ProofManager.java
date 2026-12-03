@@ -44,6 +44,12 @@ public class ProofManager extends FcManager<Proof> {
         super(Proof.class, PROOF);
     }
 
+    /** ProofActivity pulls the chain's changes each time it opens; a login need not. */
+    @Override
+    protected boolean syncOnInitialize() {
+        return false;
+    }
+
     /**
      * Gets the singleton instance of ProofManager.
      *

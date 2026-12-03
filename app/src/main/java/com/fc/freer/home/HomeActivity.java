@@ -1212,6 +1212,9 @@ public class HomeActivity extends AppCompatActivity {
     }
 
     private void loadModules() {
+        com.fc.freer.utils.StartupTrace.begin();
+        // The chain syncs below wait for the first check of my own DOCK.
+        com.fc.freer.utils.StartupSync.begin();
 
         Configure configure = ConfigureManager.getInstance().getConfigure();
         if (configure == null) {
@@ -1260,6 +1263,7 @@ public class HomeActivity extends AppCompatActivity {
             } else {
                 // Initialize API client groups with error handling
                 apiCenter.initiate(this);
+                com.fc.freer.utils.StartupTrace.mark("API services connected");
             }
         } catch (Exception e) {
             TimberLogger.e(TAG, "Error initializing API services: %s", e.getMessage(), e);
@@ -1276,10 +1280,17 @@ public class HomeActivity extends AppCompatActivity {
         loadFcDate();
 
         initManagers(setting, liveFid);
+        com.fc.freer.utils.StartupTrace.mark("managers created");
 
         // Initialize ImManager (requires FudpNode + FapiClient from ApiCenter)
         FapiClient fapiClient = (FapiClient) ApiCenter.getInstance().getClient(Service.ServiceType.FAPI_No1_NrC7);
+        ImManager previousIm = setting.getImManager();
         ImManager imManager = setting.getOrCreateImManager(this, fapiClient);
+        com.fc.freer.utils.StartupTrace.mark("IM manager ready");
+        if (imManager == null || imManager == previousIm) {
+            // No IM, or one already running from before: no first check is coming.
+            com.fc.freer.utils.StartupSync.release(imManager == null ? "no IM" : "IM already running");
+        }
         if (imManager != null) {
             // Wire the already-created PendingIssueManager into ImManager so it gains
             // ContactPolicy, ImManager back-reference, and FudpNode for full functionality.
@@ -1290,6 +1301,16 @@ public class HomeActivity extends AppCompatActivity {
                 if (gettingStartedCard != null) gettingStartedCard.refresh();
             }));
             TimberLogger.d(TAG, "ImManager initialized for FID: %s", liveFid);
+            // onResume attaches the badge listeners, but on a cold start it ran before
+            // this ImManager (and the CashManager) existed, so messages fetched now would
+            // not refresh the tiles until Home was resumed again.
+            runOnUiThread(() -> {
+                if (!isFinishing() && getLifecycle().getCurrentState()
+                        .isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                    registerStrangerPeerCallback();
+                    updateBadges();
+                }
+            });
         }
 
         // Opt-in, off by default, and silent unless a newcomer is actually

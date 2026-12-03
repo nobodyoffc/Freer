@@ -53,6 +53,12 @@ public class SecretManager extends FcManager<Secret>{
         super(Secret.class,SECRET);
     }
 
+    /** SecretActivity pulls the chain's changes each time it opens; a login need not. */
+    @Override
+    protected boolean syncOnInitialize() {
+        return false;
+    }
+
     /**
      * Gets the singleton instance of SecretManager.
      *

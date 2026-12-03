@@ -482,6 +482,7 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
         // per-dock client has been invalidated.
         if (dockRegistry != null) {
             dockRegistry.setRecoveryNode(fudpNode);
+            dockRegistry.setBaseClient(() -> this.fapiClient);
         }
         
         // Whitelist liveFid itself so the user's own messages are never treated as stranger.
@@ -513,9 +514,29 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
         // Start message queue
         messageQueue.start();
         
-        // Refresh on-chain group/team membership, then populate DOCK registry
+        // Check for messages first, then rebuild the DOCK registry from the chain.
         executor.execute(() -> {
             try {
+                // The scheduler starts on the DOCKs remembered from the last session, my own
+                // first, so new messages do not wait for the chain lookups below. Right after
+                // the bootstrap the FUDP connections are fresh, too.
+                applyDockIntervals();
+                dockScheduler.start();
+                dockScheduler.fetchNow();
+                com.fc.freer.utils.StartupTrace.mark("DOCK scheduler started on remembered DOCKs (own: %s)",
+                        dockScheduler.getOwnDockUrl());
+
+                // My own DOCK, where 1:1 messages, calls and invitations land. On a first
+                // login nothing is remembered yet and this is what makes it known.
+                dockRegistry.registerSelfDock(fapiClient);
+                String ownDock = dockScheduler.getOwnDockUrl();
+                com.fc.freer.utils.StartupTrace.mark("own DOCK registered: %s", ownDock);
+                if (ownDock == null) {
+                    com.fc.freer.utils.StartupSync.release("no own DOCK");
+                } else {
+                    dockScheduler.fetchNow();
+                }
+
                 // Refresh teams and groups updated since last known height
                 Setting setting = SettingManager.getInstance().getCurrentSetting();
                 if (setting != null && fapiClient != null) {
@@ -527,6 +548,7 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
                     long newGroupH = squareHandler.refreshUpdatedSquares(fapiClient, liveFid, groupH);
                     if (newGroupH > groupH) setting.setLastGroupUpdateHeight(newGroupH);
                 }
+                com.fc.freer.utils.StartupTrace.mark("teams and squares refreshed from the chain");
 
                 dockRegistry.refreshAll(
                         getAllTalkPartners(),
@@ -535,13 +557,14 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
                         squareHandler.getAllSquares(),
                         fapiClient
                 );
-                applyDockIntervals();
-                dockScheduler.start();
-                // Fetch immediately while bootstrap connections are still fresh.
-                // Without this, the first fetch waits for its interval and the
-                // FUDP connection to the dock server may have gone idle by then.
+                // Only after a full refresh: one cut short would drop recipients still
+                // in use, and fetching them again later would start them from scratch.
+                dockScheduler.setRegistryComplete();
+                // Any DOCK learned only now is fetched at once.
                 dockScheduler.fetchNow();
-                TimberLogger.i(TAG, "DOCK scheduler started with %d entries", dockRegistry.size());
+                com.fc.freer.utils.StartupTrace.mark("DOCK registry rebuilt: %d entries on %d DOCKs",
+                        dockRegistry.size(), dockRegistry.getAllDockUrls().size());
+                TimberLogger.i(TAG, "DOCK registry rebuilt with %d entries", dockRegistry.size());
 
                 // Resume a pending registration (suppresses the dialog + resumes
                 // polling) before the first check so a restart mid-confirmation

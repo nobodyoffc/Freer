@@ -46,6 +46,12 @@ public class AppManager extends FcManager<App> {
         super(App.class, APP);
     }
 
+    /** AppActivity pulls the chain's changes each time it opens; a login need not. */
+    @Override
+    protected boolean syncOnInitialize() {
+        return false;
+    }
+
     /**
      * Gets the singleton instance of AppManager.
      *

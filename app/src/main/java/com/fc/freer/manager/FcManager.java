@@ -118,9 +118,25 @@ public abstract class FcManager<T extends FcEntity> {
         }
         preprocessDB();
 
-        if(Boolean.TRUE.equals(isRollback(context))) rollBack(context);
+        boolean sync = syncOnInitialize();
+        // At login the fork check (a round trip to the chain) waits with the sync it guards,
+        // behind the first check for new messages; anywhere else it runs here, as before.
+        if (com.fc.freer.utils.StartupSync.deferIfHolding(getClass().getSimpleName(), () -> {
+            if (Boolean.TRUE.equals(isRollback(context))) rollBack(context);
+            if (sync) refreshEntitiesFromAPI(context, false);
+        })) return;
 
-        new Thread(() -> refreshEntitiesFromAPI(context)).start();
+        if(Boolean.TRUE.equals(isRollback(context))) rollBack(context);
+        if (sync) new Thread(() -> refreshEntitiesFromAPI(context, false)).start();
+    }
+
+    /**
+     * Whether {@link #initialize} pulls this entity's changes from the chain. A manager
+     * whose own screen pulls them each time it opens returns false, so a login does not
+     * fetch, say, apps the user is not looking at.
+     */
+    protected boolean syncOnInitialize() {
+        return true;
     }
 
     protected abstract void preprocessDB();
@@ -282,6 +298,14 @@ public abstract class FcManager<T extends FcEntity> {
      * @param context Activity context for dialog operations
      */
     public void refreshEntitiesFromAPI(Context context) {
+        refreshEntitiesFromAPI(context, true);
+    }
+
+    /**
+     * @param announce whether to toast how many entities were added: yes when the user
+     *                 asked for the refresh, no for one running on its own in the background
+     */
+    public void refreshEntitiesFromAPI(Context context, boolean announce) {
         resolveExpiredPendingCarves(context);
         List<String> lastUpdated = getStateLastUpdated();
         totalOnChain = getStateTotal();
@@ -294,6 +318,7 @@ public abstract class FcManager<T extends FcEntity> {
 
         if(added > 0) {
             onEntitiesAdded(added);
+            if (!announce) return;
             if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
                 ToastUtils.makeText(context, context.getString(R.string.added_new_entities, added, entityName));
             } else {

@@ -247,11 +247,15 @@ public class CashManager {
         // Load cached totals from database state for the new FID
         totalCashOnChain = getStateTotal();
 
-        if(Boolean.TRUE.equals(isRollback(context))) rollBack(context);
-
-        // Try to load cash data - use refreshCashFromAPI if we have existing state, otherwise loadEarlierCashFromAPI
-        refreshCashFromAPI(context);
-
+        // Fork check, then load cash data - use refreshCashFromAPI if we have existing state,
+        // otherwise loadEarlierCashFromAPI. At login both wait for the first check for new
+        // messages instead of holding up the whole startup thread; anywhere else they run
+        // right here, as callers expect.
+        Runnable sync = () -> {
+            if (Boolean.TRUE.equals(isRollback(context))) rollBack(context);
+            refreshCashFromAPI(context, false);
+        };
+        if (!com.fc.freer.utils.StartupSync.deferIfHolding("Cash", sync)) sync.run();
     }
 
     /**
@@ -1703,6 +1707,14 @@ public class CashManager {
      * @param context       Activity context for dialog operations
      */
     public void refreshCashFromAPI(Context context) {
+        refreshCashFromAPI(context, true);
+    }
+
+    /**
+     * @param announce whether to toast how many cashes were added: yes when the user
+     *                 asked for the refresh, no for one running on its own in the background
+     */
+    public void refreshCashFromAPI(Context context, boolean announce) {
         List<String> lastUpdated = getStateLastUpdated();
         totalCashOnChain = getStateTotal();
 
@@ -1717,7 +1729,7 @@ public class CashManager {
             applyMempoolOverlay(context);
         }
 
-        if(added>0) {
+        if(added>0 && announce) {
             if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
                 ToastUtils.makeText(context, context.getString(R.string.added_new_cash, added));
             } else {

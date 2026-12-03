@@ -49,6 +49,12 @@ public class FcObjectManager extends FcManager<FcObject> {
         super(FcObject.class, FC_OBJECT);
     }
 
+    /** NewsActivity pulls the chain's changes each time it opens; a login need not. */
+    @Override
+    protected boolean syncOnInitialize() {
+        return false;
+    }
+
     /**
      * Gets the singleton instance of FcObjectManager.
      *

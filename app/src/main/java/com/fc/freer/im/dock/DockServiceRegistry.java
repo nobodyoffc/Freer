@@ -56,6 +56,9 @@ public class DockServiceRegistry {
 
     private final Map<String, FapiClient> dockClients = new ConcurrentHashMap<>();
 
+    /** Guards each DOCK's bootstrap; see {@link #bootstrapWithNode}. */
+    private final Map<String, Object> bootstrapLocks = new ConcurrentHashMap<>();
+
     /** DOCK URLs that failed bootstrap — not retried until explicitly cleared. */
     private final Set<String> failedDocks = ConcurrentHashMap.newKeySet();
 
@@ -81,6 +84,13 @@ public class DockServiceRegistry {
      */
     public void setRecoveryNode(FudpNode node) {
         this.recoveryNode = node;
+    }
+
+    /** The current BASE client, reused for a DOCK on the same server; see {@link #retryBootstrap}. */
+    private volatile java.util.function.Supplier<FapiClient> baseClient;
+
+    public void setBaseClient(java.util.function.Supplier<FapiClient> baseClient) {
+        this.baseClient = baseClient;
     }
 
     /**
@@ -151,12 +161,25 @@ public class DockServiceRegistry {
      * registration at start() ran before the DOCK client was ready.
      */
     public void ensureSelfDockRegistered() {
+        ensureSelfDockRegistered(true);
+    }
+
+    /**
+     * @param mayBlock false on the scheduler's once-a-second tick: only an already-made
+     *                 DOCK client is taken, since making one looks up my home on the
+     *                 chain and would stall every DOCK's fetches meanwhile
+     */
+    public void ensureSelfDockRegistered(boolean mayBlock) {
         if (liveFid == null) return;
         if (entityToDock.get("p2p_self:" + liveFid) != null) return;
-        doRegisterSelfDock();
+        doRegisterSelfDock(mayBlock);
     }
 
     private void doRegisterSelfDock() {
+        doRegisterSelfDock(true);
+    }
+
+    private void doRegisterSelfDock(boolean mayBlock) {
         if (liveFid == null) return;
         try {
             // Prefer the already-cached DOCK client (non-blocking). Fall back to
@@ -165,7 +188,7 @@ public class DockServiceRegistry {
             // receiving permanently disabled with no retry (messages could be
             // sent but never fetched).
             FapiClient homeDock = ApiCenter.getInstance().getCachedClient(ApiCenter.ConnectionRole.DOCK);
-            if (homeDock == null) {
+            if (homeDock == null && mayBlock) {
                 homeDock = ApiCenter.getInstance().getClient(ApiCenter.ConnectionRole.DOCK);
             }
             if (homeDock != null) {
@@ -381,11 +404,8 @@ public class DockServiceRegistry {
 
         registerSelfDock(fapiClient);
 
-        if (partners != null) {
-            for (TalkPartner p : partners) {
-                registerTalkPartner(p, fapiClient);
-            }
-        }
+        // Groups before partners: group DOCKs are polled for messages, while a partner's
+        // DOCK is only written to, so looking those up must not delay the groups.
         if (rooms != null) {
             for (Room r : rooms) {
                 registerRoom(r, fapiClient);
@@ -399,6 +419,11 @@ public class DockServiceRegistry {
         if (squares != null) {
             for (Square s : squares) {
                 registerSquare(s, fapiClient);
+            }
+        }
+        if (partners != null) {
+            for (TalkPartner p : partners) {
+                registerTalkPartner(p, fapiClient);
             }
         }
 
@@ -432,20 +457,25 @@ public class DockServiceRegistry {
             TimberLogger.w(TAG, "No FUDP node available to bootstrap DOCK %s, marked as failed", dockUrl);
             return;
         }
-        try {
-            FapiClient client = FapiClient.bootstrapFromUrl(node, dockUrl, null);
-            if (client != null) {
-                dockClients.put(dockUrl, client);
-                failedDocks.remove(dockUrl);
-                TimberLogger.i(TAG, "Bootstrapped client for DOCK %s", dockUrl);
-            } else {
+        // One bootstrap per DOCK at a time: the fetch scheduler and a registry refresh
+        // may both reach for the same DOCK at login, and the second can use the first's.
+        synchronized (bootstrapLocks.computeIfAbsent(dockUrl, k -> new Object())) {
+            if (dockClients.containsKey(dockUrl) && !failedDocks.contains(dockUrl)) return;
+            try {
+                FapiClient client = FapiClient.bootstrapFromUrl(node, dockUrl, null);
+                if (client != null) {
+                    dockClients.put(dockUrl, client);
+                    failedDocks.remove(dockUrl);
+                    TimberLogger.i(TAG, "Bootstrapped client for DOCK %s", dockUrl);
+                } else {
+                    failedDocks.add(dockUrl);
+                    TimberLogger.w(TAG, "Bootstrap returned null for DOCK %s, marked as failed", dockUrl);
+                }
+            } catch (Exception e) {
                 failedDocks.add(dockUrl);
-                TimberLogger.w(TAG, "Bootstrap returned null for DOCK %s, marked as failed", dockUrl);
+                TimberLogger.w(TAG, "Failed to bootstrap client for DOCK %s: %s, marked as failed",
+                        dockUrl, e.getMessage());
             }
-        } catch (Exception e) {
-            failedDocks.add(dockUrl);
-            TimberLogger.w(TAG, "Failed to bootstrap client for DOCK %s: %s, marked as failed",
-                    dockUrl, e.getMessage());
         }
     }
 
@@ -459,6 +489,17 @@ public class DockServiceRegistry {
         if (dockUrl == null) return null;
         FapiClient existing = dockClients.get(dockUrl);
         if (existing != null) return existing;
+
+        // A DOCK on the BASE server is reached through the BASE connection, as ensureClient
+        // does, instead of a fresh handshake. Not after a failure there: then a new
+        // connection is what is wanted.
+        java.util.function.Supplier<FapiClient> baseSupplier = baseClient;
+        FapiClient base = baseSupplier != null ? baseSupplier.get() : null;
+        if (base != null && !failedDocks.contains(dockUrl) && dockUrl.equals(base.getServerUrl())) {
+            dockClients.put(dockUrl, base);
+            TimberLogger.i(TAG, "DOCK %s is on the BASE server: using the BASE client", dockUrl);
+            return base;
+        }
 
         // Find any existing client to borrow its FudpNode, falling back to the
         // long-lived recovery node when every dock client has been invalidated.

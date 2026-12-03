@@ -8,13 +8,18 @@ import com.fc.fc_ajdk.fapi.client.FapiClient;
 import com.fc.fc_ajdk.fapi.message.FapiResponse;
 import com.fc.fc_ajdk.utils.ObjectUtils;
 import com.fc.fc_ajdk.utils.TimberLogger;
+import com.fc.freer.utils.StartupSync;
+import com.fc.freer.utils.StartupTrace;
 
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 import com.tencent.mmkv.MMKV;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -79,6 +84,14 @@ public class DockFetchScheduler {
     private final Set<String> inFlight = ConcurrentHashMap.newKeySet();
 
     private final Set<String> priorityDockUrls = ConcurrentHashMap.newKeySet();
+
+    private static final long SELF_DOCK_RETRY_MS = 10_000;
+    private final java.util.concurrent.atomic.AtomicBoolean registeringSelfDock =
+            new java.util.concurrent.atomic.AtomicBoolean();
+    private volatile long lastSelfDockAttemptMs;
+
+    /** See {@link #setRegistryComplete()}. */
+    private volatile boolean registryComplete = false;
 
     private static final String MMKV_PREFIX = "dock_cursors_";
     private static final String CURSORS_KEY = "cursors";
@@ -197,15 +210,96 @@ public class DockFetchScheduler {
         return running;
     }
 
+    /**
+     * The registry has been rebuilt from the chain this session: from now on fetch
+     * exactly what it holds. Until then the DOCKs remembered from the last session are
+     * fetched too, so messages arrive without waiting for every home on the chain to be
+     * looked up again.
+     */
+    public void setRegistryComplete() {
+        if (!registryComplete) {
+            registryComplete = true;
+            TimberLogger.i(TAG, "Registry complete: fetching registered DOCKs only");
+        }
+    }
+
+    /**
+     * My own DOCK: the registered one, or before that, the remembered DOCK whose
+     * recipients include my FID. Null if neither is known.
+     */
+    public String getOwnDockUrl() {
+        String own = registry.getDockUrl("p2p_self", liveFid);
+        if (own != null || registryComplete) return own;
+        for (Map.Entry<String, Set<String>> e : dockRecipients.entrySet()) {
+            if (e.getValue() != null && e.getValue().contains(liveFid)) return e.getKey();
+        }
+        return null;
+    }
+
+    /**
+     * What to fetch: each DOCK with the recipient IDs to ask it for, my own DOCK first.
+     * P2P entries are left out: P2P messages always rest in the recipient's own DOCK
+     * (direct put or dock-to-dock forward), so partners' DOCKs are never polled, and a
+     * DOCK that only partners use is not fetched at all.
+     */
+    private Map<String, List<String>> fetchPlan() {
+        Map<String, Set<String>> plan = new HashMap<>();
+        for (Map.Entry<String, List<DockServiceRegistry.DockEntry>> entry
+                : registry.getEntriesByDockUrl().entrySet()) {
+            for (DockServiceRegistry.DockEntry e : entry.getValue()) {
+                if ("p2p".equals(e.entityType)) continue;
+                plan.computeIfAbsent(entry.getKey(), k -> new LinkedHashSet<>()).add(e.recipientId);
+            }
+        }
+        if (!registryComplete) {
+            for (Map.Entry<String, Set<String>> e : dockRecipients.entrySet()) {
+                if (e.getValue() == null || e.getValue().isEmpty()) continue;
+                plan.computeIfAbsent(e.getKey(), k -> new LinkedHashSet<>()).addAll(e.getValue());
+            }
+        }
+        Map<String, List<String>> ordered = new LinkedHashMap<>();
+        String own = getOwnDockUrl();
+        if (own != null && plan.containsKey(own)) ordered.put(own, new ArrayList<>(plan.remove(own)));
+        for (Map.Entry<String, Set<String>> e : plan.entrySet()) {
+            ordered.put(e.getKey(), new ArrayList<>(e.getValue()));
+        }
+        return ordered;
+    }
+
+    /**
+     * Register my own DOCK if it is not yet, without holding up any fetch: a ready
+     * client is taken at once, and otherwise one registration, which may look up my
+     * home on the chain, runs on a worker, at most every {@link #SELF_DOCK_RETRY_MS}.
+     */
+    private void ensureSelfDock() {
+        registry.ensureSelfDockRegistered(false);
+        if (registry.getDockUrl("p2p_self", liveFid) != null) return;
+        long now = System.currentTimeMillis();
+        if (now - lastSelfDockAttemptMs < SELF_DOCK_RETRY_MS) return;
+        if (!registeringSelfDock.compareAndSet(false, true)) return;
+        lastSelfDockAttemptMs = now;
+        try {
+            fetchExecutor.execute(() -> {
+                try {
+                    registry.ensureSelfDockRegistered(true);
+                } finally {
+                    registeringSelfDock.set(false);
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException e) {
+            registeringSelfDock.set(false);
+        }
+    }
+
     /** Once a second: fetch every DOCK that is due and not already being fetched. */
     private void tick() {
         if (!running) return;
         try {
-            registry.ensureSelfDockRegistered();
-            Map<String, List<DockServiceRegistry.DockEntry>> grouped = registry.getEntriesByDockUrl();
-            String own = registry.getDockUrl("p2p_self", liveFid);
+            ensureSelfDock();
+            Map<String, List<String>> plan = fetchPlan();
+            String own = getOwnDockUrl();
             long now = System.currentTimeMillis();
-            for (Map.Entry<String, List<DockServiceRegistry.DockEntry>> entry : grouped.entrySet()) {
+            for (Map.Entry<String, List<String>> entry : plan.entrySet()) {
                 String dockUrl = entry.getKey();
                 long every = priorityDockUrls.contains(dockUrl) ? PRIORITY_INTERVAL_MS
                         : dockUrl.equals(own) ? ownIntervalMs : othersIntervalMs;
@@ -220,27 +314,27 @@ public class DockFetchScheduler {
 
     private void doFetchAll() {
         if (!running) return;
-        registry.ensureSelfDockRegistered();
-        Map<String, List<DockServiceRegistry.DockEntry>> grouped = registry.getEntriesByDockUrl();
-        if (grouped.isEmpty()) {
+        ensureSelfDock();
+        Map<String, List<String>> plan = fetchPlan();
+        if (plan.isEmpty()) {
             TimberLogger.d(TAG, "No DOCK servers registered, skipping fetch");
             return;
         }
         // Failed docks are not skipped here: fetchFromDock attempts a
         // cooldown-guarded reconnect so a dock that died during sleep recovers.
-        for (Map.Entry<String, List<DockServiceRegistry.DockEntry>> entry : grouped.entrySet()) {
+        for (Map.Entry<String, List<String>> entry : plan.entrySet()) {
             fetch(entry.getKey(), entry.getValue());
         }
     }
 
     /** One fetch of one DOCK, unless one is already running: two would race on its cursor. */
-    private void fetch(String dockUrl, List<DockServiceRegistry.DockEntry> entries) {
+    private void fetch(String dockUrl, List<String> recipientIds) {
         if (!inFlight.add(dockUrl)) return;
         lastFetchMs.put(dockUrl, System.currentTimeMillis());
         try {
             fetchExecutor.execute(() -> {
                 try {
-                    fetchFromDock(dockUrl, entries);
+                    fetchFromDock(dockUrl, recipientIds);
                 } finally {
                     inFlight.remove(dockUrl);
                 }
@@ -250,29 +344,19 @@ public class DockFetchScheduler {
         }
     }
 
-    private void fetchFromDock(String dockUrl, List<DockServiceRegistry.DockEntry> entries) {
+    private void fetchFromDock(String dockUrl, List<String> recipientIds) {
+        if (recipientIds.isEmpty()) return;
         FapiClient client = registry.getClientForDock(dockUrl);
         if (client == null || registry.isFailed(dockUrl)) {
             // No client yet, or the connection died (e.g. during a long sleep).
             // Attempt a cooldown-guarded reconnect instead of skipping forever.
             client = registry.recoverDock(dockUrl);
             if (client == null) {
+                firstPassDone(dockUrl, "unreachable");
                 return; // still cooling down or reconnect failed; retry next cycle
             }
             TimberLogger.i(TAG, "Re-established DOCK connection for %s", dockUrl);
         }
-
-        List<String> recipientIds = new ArrayList<>();
-        for (DockServiceRegistry.DockEntry e : entries) {
-            // P2P messages always rest in the recipient's own DOCK (direct put or
-            // dock-to-dock forward), so partners' docks are never polled for P2P.
-            if ("p2p".equals(e.entityType)) continue;
-            if (!recipientIds.contains(e.recipientId)) {
-                recipientIds.add(e.recipientId);
-            }
-        }
-
-        if (recipientIds.isEmpty()) return;
 
         try {
             List<DockItem> allItems = new ArrayList<>();
@@ -325,6 +409,7 @@ public class DockFetchScheduler {
                         callback.onFetchError(dockUrl, errorMsg);
                     }
                     reached = false;
+                    firstPassDone(dockUrl, "failed: " + errorMsg);
                     break;
                 }
 
@@ -354,6 +439,9 @@ public class DockFetchScheduler {
                 dockRecipients.put(dockUrl, new HashSet<>(recipientIds));
                 saveRecipients();
             }
+            if (reached) {
+                firstPassDone(dockUrl, allItems.size() + " items for " + recipientIds.size() + " recipients");
+            }
             if (reached && running && callback != null) {
                 callback.onFetchSucceeded(dockUrl);
             }
@@ -368,10 +456,22 @@ public class DockFetchScheduler {
             // path above: preserve progress so re-delivery doesn't occur after recovery.
             registry.invalidateClient(dockUrl);
             registry.markFailed(dockUrl);
+            firstPassDone(dockUrl, "error: " + e.getMessage());
             if (callback != null) {
                 callback.onFetchError(dockUrl, e.getMessage());
             }
         }
+    }
+
+    /**
+     * Note in the startup timeline how a DOCK's first fetch of this login ended. My own
+     * DOCK's, however it ended, also lets the login's chain syncs start.
+     */
+    private void firstPassDone(String dockUrl, String outcome) {
+        boolean own = dockUrl.equals(getOwnDockUrl());
+        StartupTrace.markOnce("dock:" + dockUrl, "first fetch of %s DOCK %s: %s",
+                own ? "my own" : "group", dockUrl, outcome);
+        if (own) StartupSync.release("my own DOCK checked");
     }
 
     /**
