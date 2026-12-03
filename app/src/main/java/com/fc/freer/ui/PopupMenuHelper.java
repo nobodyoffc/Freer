@@ -187,6 +187,18 @@ public class PopupMenuHelper {
             }
         });
 
+        TextView biometricUnlock = popupView.findViewById(R.id.biometric_unlock);
+        if (context instanceof android.app.Activity) {
+            android.app.Activity activity = (android.app.Activity) context;
+            biometricUnlock.setText(BiometricSettings.label(activity));
+            biometricUnlock.setOnClickListener(v -> {
+                popupWindow.dismiss();
+                BiometricSettings.open(activity);
+            });
+        } else {
+            biometricUnlock.setVisibility(View.GONE);
+        }
+
         setCid.setOnClickListener(v -> {
             popupWindow.dismiss();
             context.startActivity(new Intent(context, com.fc.freer.home.SetCidActivity.class));

@@ -170,6 +170,8 @@ public class ChangePasswordActivity extends AppCompatActivity {
                     throw new IllegalStateException("Failed to save the configuration");
                 }
                 ConfigureManager.getInstance().setConfigure(oldConfigure);
+                // The data key is unchanged, so biometric unlock stays valid; the password was just typed.
+                com.fc.freer.initiate.BiometricUnlock.onPasswordUnlock(this, oldConfigure.getPasswordName());
 
                 runOnUiThread(() -> {
                     dismissWaitingDialog();

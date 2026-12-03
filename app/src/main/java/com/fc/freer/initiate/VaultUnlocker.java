@@ -69,6 +69,19 @@ public final class VaultUnlocker {
         return new Result(null, null);
     }
 
+    /**
+     * Opens the vault {@code vaultId} with its data key, as biometric unlock hands it back. Only a
+     * vault with a data key qualifies; the key's AES-GCM seal is bound to the vault id, so it is
+     * this vault's key. No Argon2id runs.
+     */
+    public static Result unlockWithDataKey(Context context, String vaultId, byte[] dek) {
+        if (vaultId == null || dek == null || VaultKey.isLegacyName(vaultId)) return new Result(null, null);
+        Configure vault = ConfigureManager.loadConfigMap(context).get(vaultId);
+        if (vault == null || vault.getDekCipher() == null) return new Result(null, null);
+        vault.setSymkey(dek);
+        return new Result(vault, null);
+    }
+
     /** Verifies the password of the open vault off the UI thread and reports back on it. */
     public static void verifyPasswordAsync(Activity activity, byte[] passwordBytes, Consumer<Boolean> onResult) {
         new Thread(() -> {

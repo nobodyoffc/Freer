@@ -3297,4 +3297,21 @@
     <string name="favorites_refresh_failed">Could not read your favorites from the chain. Showing what was kept; pull down to try again.</string>
     <string name="favorites_not_found">Not found</string>
     <string name="favorites_drag">Drag to reorder</string>
+    <!-- Biometric unlock (BIOMETRIC_UNLOCK_SPEC.md) -->
+    <string name="biometric_unlock_menu">Fingerprint / face unlock</string>
+    <string name="biometric_unlock_menu_on">Fingerprint / face unlock (on)</string>
+    <string name="biometric_login_button">Fingerprint / face</string>
+    <string name="biometric_unlock_title">Open Freer</string>
+    <string name="biometric_enroll_title">Turn on fingerprint / face unlock</string>
+    <string name="biometric_use_password">Use password</string>
+    <string name="biometric_warning">Anyone who can hold the phone to your finger or face can open this vault.\n\nIf you keep more than one vault, a vault with biometric unlock is no longer hidden: the login screen offers biometric for it.\n\nThe password is still needed after a restart, every 3 days, and for backing up keys or changing the password.\n\nTurn it on for this vault?</string>
+    <string name="biometric_enter_password">Enter this vault\'s password to turn on fingerprint / face unlock</string>
+    <string name="biometric_turned_on">Fingerprint / face unlock is on for this vault</string>
+    <string name="biometric_turn_off_prompt">Turn off fingerprint / face unlock? You will log in with the password only.</string>
+    <string name="biometric_turned_off">Fingerprint / face unlock is off</string>
+    <string name="biometric_not_available">This device has no strong fingerprint or face unlock set up, or no screen lock</string>
+    <string name="biometric_vault_not_ready">Log in with the password once more, then turn this on</string>
+    <string name="biometric_unavailable">Fingerprint / face unlock is not available. Use the password.</string>
+    <string name="biometric_invalidated">Fingerprint / face unlock was turned off because the fingerprints or faces on this device changed</string>
+    <string name="biometric_too_many_failures">Too many failed attempts. Fingerprint / face unlock is off; use the password.</string>
 </resources>

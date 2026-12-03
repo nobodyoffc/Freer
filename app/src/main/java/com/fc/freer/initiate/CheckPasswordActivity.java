@@ -109,6 +109,7 @@ public class CheckPasswordActivity extends AppCompatActivity {
         });
         
         verifyButton.setOnClickListener(v -> verifyPassword());
+        setupBiometric(savedInstanceState == null);
         createPasswordButton.setOnClickListener(v -> startCreatePasswordActivity());
         clearButton.setOnClickListener(v -> {
             passwordInput.setText("");
@@ -235,79 +236,14 @@ public class CheckPasswordActivity extends AppCompatActivity {
                 VaultUnlocker.Result unlocked = VaultUnlocker.unlock(this, passwordBytes, true);
                 Configure configure = unlocked.configure;
                 ConfigureManager.getInstance().sealPlainPrikeys(this, configure);
-                String passwordName = configure != null ? configure.getPasswordName() : null;
+                if (configure != null) {
+                    BiometricUnlock.onPasswordUnlock(this, configure.getPasswordName());
+                }
 
-                // Switch back to UI thread for UI operations
                 runOnUiThread(() -> {
                     waitingDialog.dismiss();
-
                     if (configure != null) {
-                        if (unlocked.unreadableRecordId != null) {
-                            ToastUtils.makeText(this, getString(R.string.vault_migration_aborted, unlocked.unreadableRecordId));
-                        }
-
-                        // Check if this is from background timeout
-                        boolean fromBackgroundTimeout = getIntent().getBooleanExtra(FROM_BACKGROUND_TIMEOUT, false);
-                        // Get the current configure's password name (if exists)
-                        Configure currentConfigure = ConfigureManager.getInstance().getConfigure();
-                        String currentPasswordName = currentConfigure != null ? currentConfigure.getPasswordName() : null;
-
-                        // If from background timeout and password has changed, clear old session and launch ChooseCidActivity
-                        if (fromBackgroundTimeout && currentPasswordName != null && !currentPasswordName.equals(passwordName)) {
-                            TimberLogger.d(TAG, "Password changed during background timeout, clearing old session");
-
-                            // IMPORTANT: Clean up all resources from the old password session
-                            cleanupOldSession();
-
-                            // Set the new configure
-                            ConfigureManager.getInstance().setConfigure(configure);
-
-                            // Get DatabaseManager instance and set password name
-                            DatabaseManager databaseManager = DatabaseManager.getInstance();
-                            databaseManager.setCurrentPasswordName(passwordName);
-
-                            // Launch ChooseCidActivity and wait for the result
-                            Intent intent = new Intent(this, ChooseCidActivity.class);
-                            startActivityForResult(intent, REQUEST_CODE_CHOOSE_CID);
-                            return;
-                        }
-                        // Get DatabaseManager instance
-                        DatabaseManager databaseManager = DatabaseManager.getInstance();
-                        databaseManager.setCurrentPasswordName(passwordName);
-
-                        // Store the Configure object in ConfigureManager for sharing across activities
-                        ConfigureManager.getInstance().setConfigure(configure);
-
-                        // If from background timeout, normally the process is still
-                        // alive and the underlying HomeActivity (with its current
-                        // setting + FidManager) can simply resume.
-                        if (fromBackgroundTimeout) {
-                            // But if the process was killed during the background sleep
-                            // and only restored now, the symkey we just rebuilt is
-                            // present while the current setting is gone. Resuming
-                            // HomeActivity in that state leaves the FID card stuck on
-                            // "Loading...", so re-select the identity to fully restore
-                            // the session before continuing (the symkey is already valid,
-                            // so no extra password prompt is needed).
-                            // Locked while choosing an identity: that chooser is still
-                            // underneath and has no setting yet by design.
-                            boolean resumesChooser = getIntent().getBooleanExtra(
-                                    com.fc.freer.utils.BackgroundTimeoutManager.RESUMES_CHOOSER, false);
-                            if (!resumesChooser
-                                    && com.fc.freer.initiate.SettingManager.getInstance().getCurrentSetting() == null) {
-                                TimberLogger.d(TAG, "Session restored after process death; selecting CID to rebuild setting");
-                                Intent intent = new Intent(this, ChooseCidActivity.class);
-                                startActivityForResult(intent, REQUEST_CODE_CHOOSE_CID);
-                                return;
-                            }
-                            TimberLogger.d(TAG, "Same password during background timeout, resuming to existing activity");
-                            finish();
-                            return;
-                        }
-
-                        // For normal flow (not from background timeout), return success result
-                        setResult(RESULT_OK);
-                        finish();
+                        onVaultOpened(unlocked);
                     } else {
                         // Verification failed - unlock so the user can retry.
                         isVerifying = false;
@@ -327,6 +263,146 @@ public class CheckPasswordActivity extends AppCompatActivity {
             }
         }).start();
     }
+
+    /**
+     * Offers fingerprint / face when BIOMETRIC_UNLOCK_SPEC.md allows it: only to open the app,
+     * never for a password check before a sensitive action.
+     */
+    private void setupBiometric(boolean promptNow) {
+        Button biometricButton = findViewById(R.id.biometric_button);
+        if (getIntent().getBooleanExtra(FOR_PASSWORD_CHANGE, false)
+                || BiometricUnlock.offerableVaultId(this) == null) {
+            biometricButton.setVisibility(android.view.View.GONE);
+            return;
+        }
+        biometricButton.setVisibility(android.view.View.VISIBLE);
+        biometricButton.setOnClickListener(v -> unlockWithBiometric());
+        if (promptNow) biometricButton.post(this::unlockWithBiometric);
+    }
+
+    private void unlockWithBiometric() {
+        if (isVerifying || isFinishing()) return;
+        if (BiometricUnlock.offerableVaultId(this) == null) {
+            findViewById(R.id.biometric_button).setVisibility(android.view.View.GONE);
+            return;
+        }
+        isVerifying = true;
+        verifyButton.setEnabled(false);
+        BiometricUnlock.unlock(this, new BiometricUnlock.Callback() {
+            @Override
+            public void onUnlocked(String vaultId, byte[] dek) {
+                new Thread(() -> {
+                    VaultUnlocker.Result unlocked = VaultUnlocker.unlockWithDataKey(CheckPasswordActivity.this, vaultId, dek);
+                    if (unlocked.configure != null) {
+                        ConfigureManager.getInstance().sealPlainPrikeys(CheckPasswordActivity.this, unlocked.configure);
+                    }
+                    runOnUiThread(() -> {
+                        if (unlocked.configure != null) {
+                            onVaultOpened(unlocked);
+                        } else {
+                            BiometricUnlock.disable(CheckPasswordActivity.this);
+                            biometricFallBack(getString(R.string.biometric_unavailable));
+                        }
+                    });
+                }).start();
+            }
+
+            @Override
+            public void onCancelled() {
+                biometricFallBack(null);
+            }
+
+            @Override
+            public void onError(String message) {
+                biometricFallBack(message);
+            }
+        });
+    }
+
+    /** Back to the password field, with the button hidden if biometric can no longer be offered. */
+    private void biometricFallBack(String message) {
+        isVerifying = false;
+        verifyButton.setEnabled(true);
+        if (BiometricUnlock.offerableVaultId(this) == null) {
+            findViewById(R.id.biometric_button).setVisibility(android.view.View.GONE);
+        }
+        if (message != null) ToastUtils.makeText(this, message);
+    }
+
+    /**
+     * Continues after a vault opened, by password or by biometric: the same session rules
+     * either way. Runs on the UI thread.
+     */
+    private void onVaultOpened(VaultUnlocker.Result unlocked) {
+        Configure configure = unlocked.configure;
+        String passwordName = configure.getPasswordName();
+        if (unlocked.unreadableRecordId != null) {
+            ToastUtils.makeText(this, getString(R.string.vault_migration_aborted, unlocked.unreadableRecordId));
+        }
+
+        // Check if this is from background timeout
+        boolean fromBackgroundTimeout = getIntent().getBooleanExtra(FROM_BACKGROUND_TIMEOUT, false);
+        // Get the current configure's password name (if exists)
+        Configure currentConfigure = ConfigureManager.getInstance().getConfigure();
+        String currentPasswordName = currentConfigure != null ? currentConfigure.getPasswordName() : null;
+
+        // If from background timeout and password has changed, clear old session and launch ChooseCidActivity
+        if (fromBackgroundTimeout && currentPasswordName != null && !currentPasswordName.equals(passwordName)) {
+            TimberLogger.d(TAG, "Password changed during background timeout, clearing old session");
+
+            // IMPORTANT: Clean up all resources from the old password session
+            cleanupOldSession();
+
+            // Set the new configure
+            ConfigureManager.getInstance().setConfigure(configure);
+
+            // Get DatabaseManager instance and set password name
+            DatabaseManager databaseManager = DatabaseManager.getInstance();
+            databaseManager.setCurrentPasswordName(passwordName);
+
+            // Launch ChooseCidActivity and wait for the result
+            Intent intent = new Intent(this, ChooseCidActivity.class);
+            startActivityForResult(intent, REQUEST_CODE_CHOOSE_CID);
+            return;
+        }
+        // Get DatabaseManager instance
+        DatabaseManager databaseManager = DatabaseManager.getInstance();
+        databaseManager.setCurrentPasswordName(passwordName);
+
+        // Store the Configure object in ConfigureManager for sharing across activities
+        ConfigureManager.getInstance().setConfigure(configure);
+
+        // If from background timeout, normally the process is still
+        // alive and the underlying HomeActivity (with its current
+        // setting + FidManager) can simply resume.
+        if (fromBackgroundTimeout) {
+            // But if the process was killed during the background sleep
+            // and only restored now, the symkey we just rebuilt is
+            // present while the current setting is gone. Resuming
+            // HomeActivity in that state leaves the FID card stuck on
+            // "Loading...", so re-select the identity to fully restore
+            // the session before continuing (the symkey is already valid,
+            // so no extra password prompt is needed).
+            // Locked while choosing an identity: that chooser is still
+            // underneath and has no setting yet by design.
+            boolean resumesChooser = getIntent().getBooleanExtra(
+                    com.fc.freer.utils.BackgroundTimeoutManager.RESUMES_CHOOSER, false);
+            if (!resumesChooser
+                    && com.fc.freer.initiate.SettingManager.getInstance().getCurrentSetting() == null) {
+                TimberLogger.d(TAG, "Session restored after process death; selecting CID to rebuild setting");
+                Intent intent = new Intent(this, ChooseCidActivity.class);
+                startActivityForResult(intent, REQUEST_CODE_CHOOSE_CID);
+                return;
+            }
+            TimberLogger.d(TAG, "Same password during background timeout, resuming to existing activity");
+            finish();
+            return;
+        }
+
+        // For normal flow (not from background timeout), return success result
+        setResult(RESULT_OK);
+        finish();
+}
 
     @Override
     protected void onDestroy() {

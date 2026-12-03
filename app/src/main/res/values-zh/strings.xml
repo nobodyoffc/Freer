@@ -3245,4 +3245,21 @@
     <string name="favorites_refresh_failed">无法从链上读取你的收藏。显示的是已保存的内容；下拉重试。</string>
     <string name="favorites_not_found">未找到</string>
     <string name="favorites_drag">拖动排序</string>
+    <!-- 生物识别解锁 (BIOMETRIC_UNLOCK_SPEC.md) -->
+    <string name="biometric_unlock_menu">指纹/面容解锁</string>
+    <string name="biometric_unlock_menu_on">指纹/面容解锁（已开启）</string>
+    <string name="biometric_login_button">指纹/面容</string>
+    <string name="biometric_unlock_title">打开 Freer</string>
+    <string name="biometric_enroll_title">开启指纹/面容解锁</string>
+    <string name="biometric_use_password">使用密码</string>
+    <string name="biometric_warning">任何能把手机放到你的手指或面前的人，都能打开这个保险库。\n\n如果你有多个保险库，开启生物识别的那个将不再隐蔽：登录界面会为它提供指纹/面容。\n\n重启后、每满 3 天、备份私钥或修改密码时，仍需输入密码。\n\n为这个保险库开启吗？</string>
+    <string name="biometric_enter_password">输入本保险库的密码以开启指纹/面容解锁</string>
+    <string name="biometric_turned_on">已为本保险库开启指纹/面容解锁</string>
+    <string name="biometric_turn_off_prompt">关闭指纹/面容解锁？之后只能用密码登录。</string>
+    <string name="biometric_turned_off">指纹/面容解锁已关闭</string>
+    <string name="biometric_not_available">本设备未设置强指纹/面容识别或屏幕锁</string>
+    <string name="biometric_vault_not_ready">请先用密码再登录一次，然后开启</string>
+    <string name="biometric_unavailable">指纹/面容解锁不可用，请使用密码。</string>
+    <string name="biometric_invalidated">设备上的指纹或面容有变动，指纹/面容解锁已自动关闭</string>
+    <string name="biometric_too_many_failures">失败次数过多，指纹/面容解锁已关闭，请使用密码。</string>
 </resources>

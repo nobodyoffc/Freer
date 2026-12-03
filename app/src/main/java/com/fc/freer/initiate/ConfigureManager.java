@@ -272,6 +272,7 @@ public class ConfigureManager {
             throw new IllegalArgumentException("Context is null");
         }
         context = context.getApplicationContext();
+        BiometricUnlock.onVaultRemoved(context, passwordName);
         SharedPreferences prefs = context.getSharedPreferences(CONFIG_PREFS_NAME, Context.MODE_PRIVATE);
         String configJson = prefs.getString(CONFIG_KEY, "{}");
         Map<String, Configure> configMap = JsonUtils.jsonToMap(configJson, String.class, Configure.class);
