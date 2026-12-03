@@ -3224,4 +3224,25 @@
     <string name="tile_status_no_server">没有 API 服务器</string>
     <string name="server_problem_line">无法连接 API 服务器 %1$s，带标记的图标无法加载。点此选择服务器。</string>
     <string name="server_problem_line_none">无法连接任何 API 服务器，带标记的图标无法加载。点此选择服务器。</string>
+
+    <!-- Favorites (FAVORITES_SPEC.md) -->
+    <string name="favorites_tab">收藏</string>
+    <string name="favorites_open">收藏</string>
+    <string name="favorites_add">加入收藏</string>
+    <string name="favorites_remove">取消收藏</string>
+    <string name="favorites_added">已收藏</string>
+    <string name="favorites_removed">已取消收藏</string>
+    <string name="favorites_added_count">已收藏 %1$d 项</string>
+    <string name="favorites_full">这一类已有 %1$d 个收藏，请先移除一个。</string>
+    <string name="favorites_title_app">收藏的应用</string>
+    <string name="favorites_title_service">收藏的服务</string>
+    <string name="favorites_title_protocol">收藏的协议</string>
+    <string name="favorites_title_code">收藏的代码</string>
+    <string name="favorites_filter_hint">筛选收藏</string>
+    <string name="favorites_no_match">没有与“%1$s”匹配的收藏。</string>
+    <string name="favorites_empty_construct">还没有收藏。在列表里勾选卡片，然后点 更多 → 加入收藏。拖动 ≡ 调整顺序，长按可移除。收藏只保存在这台手机上。</string>
+    <string name="favorites_empty_work">还没有收藏。打开一个作品，点书签即可收藏到这里。拖动 ≡ 调整顺序，长按可移除。收藏只保存在这台手机上。</string>
+    <string name="favorites_refresh_failed">无法从链上读取你的收藏。显示的是已保存的内容；下拉重试。</string>
+    <string name="favorites_not_found">未找到</string>
+    <string name="favorites_drag">拖动排序</string>
 </resources>

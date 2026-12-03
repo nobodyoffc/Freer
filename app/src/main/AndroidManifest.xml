@@ -945,6 +945,10 @@
             android:name="com.fc.freer.work.WorksActivity"
             android:exported="false"
             android:screenOrientation="portrait"/>
+        <activity
+            android:name="com.fc.freer.favorite.FavoritesActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"/>
 
         <activity
             android:name="com.fc.freer.work.WorkDetailActivity"

@@ -28,6 +28,8 @@ import com.fc.fc_ajdk.data.feipData.Work;
 import com.fc.fc_ajdk.utils.JsonUtils;
 import com.fc.freer.BaseCryptoActivity;
 import com.fc.freer.R;
+import com.fc.freer.favorite.FavoriteKind;
+import com.fc.freer.favorite.FavoriteStore;
 import com.fc.freer.manager.FidManager;
 import com.fc.freer.manager.TokenLogoManager;
 import com.fc.freer.manager.WorkManager;
@@ -135,6 +137,7 @@ public class WorkDetailActivity extends BaseCryptoActivity {
         findViewById(R.id.work_recover_button).setOnClickListener(v -> setDeleted(false));
         findViewById(R.id.work_fetch_button).setOnClickListener(v -> fetchBody());
         findViewById(R.id.work_open_button).setOnClickListener(v -> openElsewhere());
+        findViewById(R.id.work_favorite_button).setOnClickListener(v -> toggleFavorite());
         findViewById(R.id.work_rate_button).setOnClickListener(v -> {
             Intent intent = new Intent(this, com.fc.freer.home.RateActivity.class);
             intent.putExtra(com.fc.freer.home.RateActivity.EXTRA_WORK_JSON, JsonUtils.toJson(work));
@@ -146,6 +149,53 @@ public class WorkDetailActivity extends BaseCryptoActivity {
     @Override
     protected void handleQrScanResult(int requestCode, String qrContent) {
         // No scan fields here.
+    }
+
+    /** The bookmark: filled while this work is a favorite. Hidden for a work with no chain id. */
+    private void showFavorite() {
+        ImageButton button = findViewById(R.id.work_favorite_button);
+        if (fid == null || work.getId() == null) {
+            button.setVisibility(View.GONE);
+            return;
+        }
+        button.setVisibility(View.VISIBLE);
+        String id = work.getId();
+        new Thread(() -> {
+            boolean on = new FavoriteStore(fid).contains(FavoriteKind.of(kind), id);
+            runOnUiThread(() -> setFavoriteIcon(button, on));
+        }).start();
+    }
+
+    private void setFavoriteIcon(ImageButton button, boolean on) {
+        button.setImageResource(on ? R.drawable.ic_bookmark_filled : R.drawable.ic_bookmark);
+        button.setContentDescription(getString(on ? R.string.favorites_remove : R.string.favorites_add));
+        button.setTag(on);
+    }
+
+    private void toggleFavorite() {
+        ImageButton button = findViewById(R.id.work_favorite_button);
+        boolean on = Boolean.TRUE.equals(button.getTag());
+        Work record = work;
+        new Thread(() -> {
+            FavoriteStore store = new FavoriteStore(fid);
+            FavoriteKind favoriteKind = FavoriteKind.of(kind);
+            FavoriteStore.AddResult result = null;
+            if (on) {
+                store.remove(favoriteKind, record.getId());
+            } else {
+                result = store.add(favoriteKind, record.getId(), record);
+            }
+            FavoriteStore.AddResult added = result;
+            runOnUiThread(() -> {
+                if (added == FavoriteStore.AddResult.FULL) {
+                    ToastUtils.makeText(this, getString(R.string.favorites_full, FavoriteStore.MAX_PER_KIND));
+                    return;
+                }
+                setFavoriteIcon(button, !on);
+                ToastUtils.makeText(this, on ? R.string.favorites_removed : R.string.favorites_added);
+                markChanged();
+            });
+        }).start();
     }
 
     @Override
@@ -164,6 +214,7 @@ public class WorkDetailActivity extends BaseCryptoActivity {
         // Rule 13 of FEIP21/24/25: the publisher's own rating is ignored, so it is not offered.
         findViewById(R.id.work_rate_button).setVisibility(
                 !owner && !deleted && fid != null && work.getId() != null ? View.VISIBLE : View.GONE);
+        showFavorite();
         loadCover();
 
         LinearLayout fields = findViewById(R.id.work_fields);

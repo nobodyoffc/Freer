@@ -49,6 +49,8 @@ public class ServiceCardContainer {
     private OnClearIconClickListener onClearIconClickListener;
     private ActivityResultLauncher<Intent> updateServiceLauncher;
     private boolean hideEditButton = false;
+    /** Shows the bookmark that adds a card to its kind's favorites; off unless a list asks. */
+    private boolean showFavoriteButton = false;
     private boolean showClearButton = false;
 
     public interface OnServiceListChangedListener {
@@ -126,6 +128,10 @@ public class ServiceCardContainer {
 
     public void setOnClearIconClickListener(OnClearIconClickListener listener) {
         this.onClearIconClickListener = listener;
+    }
+
+    public void setShowFavoriteButton(boolean show) {
+        this.showFavoriteButton = show;
     }
 
     public void setHideEditButton(boolean hide) {
@@ -608,6 +614,12 @@ public class ServiceCardContainer {
         ImageButton chainStatusButton = cardView.findViewById(R.id.service_chain_status_button);
         ImageButton editButton = cardView.findViewById(R.id.service_edit_button);
         ImageButton rateButton = cardView.findViewById(R.id.service_rate_button);
+        ImageButton favoriteButton = cardView.findViewById(R.id.service_favorite_button);
+        if (favoriteButton != null) {
+            com.fc.freer.favorite.FavoriteButtons.bind(favoriteButton,
+                    showFavoriteButton ? com.fc.freer.favorite.FavoriteKind.SERVICE : null,
+                    service.getId(), service.getOnChain(), service);
+        }
 
         // Setup chain status button
         if (chainStatusButton != null) {

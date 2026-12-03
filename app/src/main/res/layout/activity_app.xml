@@ -242,6 +242,12 @@
 
 
         <ImageButton
+            android:id="@+id/favorites_button"
+            style="@style/ImageButtonStyle"
+            android:src="@drawable/ic_bookmark"
+            android:contentDescription="@string/favorites_open" />
+
+        <ImageButton
             android:id="@+id/hide_button"
             style="@style/ImageButtonStyle"
             android:src="@drawable/ic_visibility_off"

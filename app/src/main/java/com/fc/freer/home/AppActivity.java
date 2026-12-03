@@ -444,6 +444,7 @@ public class AppActivity extends BaseCryptoActivity {
         
         // Ensure edit button shows and clear button doesn't show in AppActivity
         appCardContainer.setHideEditButton(false);
+        appCardContainer.setShowFavoriteButton(true);
         appCardContainer.setShowClearButton(false);
 
         appCardContainer.setOnAppListChangedListener(updatedAppList -> {
@@ -1040,7 +1041,19 @@ public class AppActivity extends BaseCryptoActivity {
     // ================================
 
     @Override
+    protected void onRestart() {
+        super.onRestart();
+        // Back from the Favorites list or a detail: bookmarks may have changed there.
+        com.fc.freer.favorite.FavoriteButtons.refreshAll(findViewById(R.id.fragment_container));
+    }
+
+    @Override
     protected void setupButtons() {
+        findViewById(R.id.favorites_button).setOnClickListener(v -> {
+            hideKeyboard();
+            startActivity(com.fc.freer.favorite.FavoritesActivity.intent(this, com.fc.freer.favorite.FavoriteKind.APP));
+        });
+
         // Set click listener for More button to show popup menu
         if (moreButton != null) {
             moreButton.setOnClickListener(this::showMoreMenu);
@@ -1169,6 +1182,13 @@ public class AppActivity extends BaseCryptoActivity {
         popupView.findViewById(R.id.hidden_item).setOnClickListener(v -> {
             popupWindow.dismiss();
             handleShowHiddenApps();
+        });
+
+        popupView.findViewById(R.id.favorite_add_item).setOnClickListener(v -> {
+            popupWindow.dismiss();
+            if (appCardContainer == null) return;
+            com.fc.freer.favorite.FavoritesActivity.addAll(this, com.fc.freer.favorite.FavoriteKind.APP,
+                    appCardContainer.getSelectedApps());
         });
 
         popupView.findViewById(R.id.refresh_item).setOnClickListener(v -> {

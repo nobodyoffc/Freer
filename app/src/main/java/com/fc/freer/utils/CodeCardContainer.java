@@ -49,6 +49,8 @@ public class CodeCardContainer {
     private OnClearIconClickListener onClearIconClickListener;
     private ActivityResultLauncher<Intent> updateCodeLauncher;
     private boolean hideEditButton = false;
+    /** Shows the bookmark that adds a card to its kind's favorites; off unless a list asks. */
+    private boolean showFavoriteButton = false;
     private boolean showClearButton = false;
 
     public interface OnCodeListChangedListener {
@@ -126,6 +128,10 @@ public class CodeCardContainer {
 
     public void setOnClearIconClickListener(OnClearIconClickListener listener) {
         this.onClearIconClickListener = listener;
+    }
+
+    public void setShowFavoriteButton(boolean show) {
+        this.showFavoriteButton = show;
     }
 
     public void setHideEditButton(boolean hide) {
@@ -612,6 +618,12 @@ public class CodeCardContainer {
         ImageButton chainStatusButton = cardView.findViewById(R.id.code_chain_status_button);
         ImageButton editButton = cardView.findViewById(R.id.code_edit_button);
         ImageButton rateButton = cardView.findViewById(R.id.code_rate_button);
+        ImageButton favoriteButton = cardView.findViewById(R.id.code_favorite_button);
+        if (favoriteButton != null) {
+            com.fc.freer.favorite.FavoriteButtons.bind(favoriteButton,
+                    showFavoriteButton ? com.fc.freer.favorite.FavoriteKind.CODE : null,
+                    code.getId(), code.getOnChain(), code);
+        }
 
         // Setup chain status button
         if (chainStatusButton != null) {

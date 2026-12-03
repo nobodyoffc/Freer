@@ -50,6 +50,8 @@ public class AppCardContainer {
     private OnClearIconClickListener onClearIconClickListener;
     private ActivityResultLauncher<Intent> updateAppLauncher;
     private boolean hideEditButton = false;
+    /** Shows the bookmark that adds a card to its kind's favorites; off unless a list asks. */
+    private boolean showFavoriteButton = false;
     private boolean showClearButton = false;
 
     public interface OnAppListChangedListener {
@@ -127,6 +129,10 @@ public class AppCardContainer {
 
     public void setOnClearIconClickListener(OnClearIconClickListener listener) {
         this.onClearIconClickListener = listener;
+    }
+
+    public void setShowFavoriteButton(boolean show) {
+        this.showFavoriteButton = show;
     }
 
     public void setHideEditButton(boolean hide) {
@@ -631,6 +637,12 @@ public class AppCardContainer {
         ImageButton chainStatusButton = cardView.findViewById(R.id.app_chain_status_button);
         ImageButton editButton = cardView.findViewById(R.id.app_edit_button);
         ImageButton rateButton = cardView.findViewById(R.id.app_rate_button);
+        ImageButton favoriteButton = cardView.findViewById(R.id.app_favorite_button);
+        if (favoriteButton != null) {
+            com.fc.freer.favorite.FavoriteButtons.bind(favoriteButton,
+                    showFavoriteButton ? com.fc.freer.favorite.FavoriteKind.APP : null,
+                    app.getId(), app.getOnChain(), app);
+        }
 
         // Setup chain status button
         if (chainStatusButton != null) {

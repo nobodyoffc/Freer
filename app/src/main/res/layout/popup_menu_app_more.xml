@@ -80,6 +80,18 @@
 
 
     <TextView
+        android:id="@+id/favorite_add_item"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/favorites_add"
+        android:textSize="16sp"
+        android:textColor="@color/text"
+        android:padding="12dp"
+        android:background="?android:attr/selectableItemBackground"
+        android:clickable="true"
+        android:focusable="true" />
+
+    <TextView
         android:id="@+id/hidden_item"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

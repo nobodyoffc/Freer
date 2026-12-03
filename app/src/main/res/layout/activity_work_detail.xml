@@ -246,6 +246,13 @@
         android:orientation="horizontal">
 
         <ImageButton
+            android:id="@+id/work_favorite_button"
+            style="@style/ImageButtonStyle"
+            android:contentDescription="@string/favorites_add"
+            android:src="@drawable/ic_bookmark"
+            android:visibility="gone" />
+
+        <ImageButton
             android:id="@+id/work_rate_button"
             style="@style/ImageButtonStyle"
             android:contentDescription="@string/work_rate"

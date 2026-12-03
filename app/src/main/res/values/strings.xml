@@ -3276,4 +3276,25 @@
     <string name="tile_status_no_server">no API server</string>
     <string name="server_problem_line">Can\'t reach the API server %1$s, so the marked tiles can\'t load. Tap to choose servers.</string>
     <string name="server_problem_line_none">Can\'t reach any API server, so the marked tiles can\'t load. Tap to choose servers.</string>
+
+    <!-- Favorites (FAVORITES_SPEC.md) -->
+    <string name="favorites_tab">Favorites</string>
+    <string name="favorites_open">Favorites</string>
+    <string name="favorites_add">Add to Favorites</string>
+    <string name="favorites_remove">Remove from Favorites</string>
+    <string name="favorites_added">Added to Favorites</string>
+    <string name="favorites_removed">Removed from Favorites</string>
+    <string name="favorites_added_count">Added %1$d to Favorites</string>
+    <string name="favorites_full">You already have %1$d favorites of this kind. Remove one first.</string>
+    <string name="favorites_title_app">Favorite apps</string>
+    <string name="favorites_title_service">Favorite services</string>
+    <string name="favorites_title_protocol">Favorite protocols</string>
+    <string name="favorites_title_code">Favorite codes</string>
+    <string name="favorites_filter_hint">Filter favorites</string>
+    <string name="favorites_no_match">No favorite matches “%1$s”.</string>
+    <string name="favorites_empty_construct">No favorites yet. Tick cards in the list, then More → Add to Favorites. Drag ≡ to reorder; long-press one to remove it. Favorites are kept only on this phone.</string>
+    <string name="favorites_empty_work">No favorites yet. Open a work and tap the bookmark to keep it here. Drag ≡ to reorder; long-press one to remove it. Favorites are kept only on this phone.</string>
+    <string name="favorites_refresh_failed">Could not read your favorites from the chain. Showing what was kept; pull down to try again.</string>
+    <string name="favorites_not_found">Not found</string>
+    <string name="favorites_drag">Drag to reorder</string>
 </resources>

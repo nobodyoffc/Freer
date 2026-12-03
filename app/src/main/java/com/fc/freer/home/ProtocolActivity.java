@@ -390,6 +390,7 @@ public class ProtocolActivity extends BaseCryptoActivity {
         protocolCardContainer = new ProtocolCardContainer(this, protocolListContainer, containerChooseMode);
         
         protocolCardContainer.setHideEditButton(false);
+        protocolCardContainer.setShowFavoriteButton(true);
         protocolCardContainer.setShowClearButton(false);
 
         protocolCardContainer.setOnProtocolListChangedListener(updatedList -> {
@@ -899,7 +900,19 @@ public class ProtocolActivity extends BaseCryptoActivity {
     }
 
     @Override
+    protected void onRestart() {
+        super.onRestart();
+        // Back from the Favorites list or a detail: bookmarks may have changed there.
+        com.fc.freer.favorite.FavoriteButtons.refreshAll(findViewById(R.id.fragment_container));
+    }
+
+    @Override
     protected void setupButtons() {
+        findViewById(R.id.favorites_button).setOnClickListener(v -> {
+            hideKeyboard();
+            startActivity(com.fc.freer.favorite.FavoritesActivity.intent(this, com.fc.freer.favorite.FavoriteKind.PROTOCOL));
+        });
+
         if (moreButton != null) {
             moreButton.setOnClickListener(this::showMoreMenu);
         }
@@ -1055,6 +1068,13 @@ public class ProtocolActivity extends BaseCryptoActivity {
         popupView.findViewById(R.id.hidden_item).setOnClickListener(v -> {
             popupWindow.dismiss();
             handleShowHiddenProtocols();
+        });
+
+        popupView.findViewById(R.id.favorite_add_item).setOnClickListener(v -> {
+            popupWindow.dismiss();
+            if (protocolCardContainer == null) return;
+            com.fc.freer.favorite.FavoritesActivity.addAll(this, com.fc.freer.favorite.FavoriteKind.PROTOCOL,
+                    protocolCardContainer.getSelectedProtocols());
         });
 
         popupView.findViewById(R.id.refresh_item).setOnClickListener(v -> {

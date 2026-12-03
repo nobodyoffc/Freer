@@ -31,6 +31,11 @@ import com.fc.fc_ajdk.utils.JsonUtils;
 import com.fc.freer.BaseCryptoActivity;
 import com.fc.freer.FreerApplication;
 import com.fc.freer.R;
+import com.fc.freer.favorite.FavoriteButtons;
+import com.fc.freer.favorite.FavoriteKind;
+import com.fc.freer.favorite.FavoriteReorder;
+import com.fc.freer.favorite.FavoriteStore;
+import com.fc.freer.favorite.FavoriteSync;
 import com.fc.freer.manager.FidManager;
 import com.fc.freer.manager.TokenLogoManager;
 import com.fc.freer.manager.WorkManager;
@@ -46,6 +51,7 @@ import java.util.Locale;
  * <ul>
  *   <li><b>Following</b> — works by the contacts this FID follows ("See writings"), new and
  *   changed ones unread first;</li>
+ *   <li><b>Favorites</b> — works this FID chose to keep, in its own order (FAVORITES_SPEC.md);</li>
  *   <li><b>Mine</b>, <b>Discover</b>, <b>Deleted</b> — this FID's works, everyone's, this FID's
  *   deleted ones, read from the chain;</li>
  *   <li><b>Drafts</b> — works kept only on this phone, not yet uploaded or carved.</li>
@@ -60,6 +66,7 @@ public class WorksActivity extends BaseCryptoActivity {
 
     private enum Tab {
         FOLLOWING(R.string.work_tab_following, null),
+        FAVORITES(R.string.favorites_tab, null),
         MINE(R.string.images_tab_mine, WorkManager.Tab.MINE),
         DISCOVER(R.string.images_tab_discover, WorkManager.Tab.DISCOVER),
         DELETED(R.string.images_tab_deleted, WorkManager.Tab.DELETED),
@@ -74,11 +81,12 @@ public class WorksActivity extends BaseCryptoActivity {
         }
     }
 
-    /** One list row: a chain record, a followed one, or a draft. */
+    /** One list row: a chain record, a followed one, a favorite, or a draft. */
     private static final class Row {
         final Work work;
         final WorkStore.FollowedWork followed;
         final WorkStore.PublishDraft draft;
+        FavoriteStore.FavoriteItem favorite;
 
         Row(Work work, WorkStore.FollowedWork followed, WorkStore.PublishDraft draft) {
             this.work = work;
@@ -103,6 +111,9 @@ public class WorksActivity extends BaseCryptoActivity {
     private WorkManager.SearchField chainField;
     /** Following is read from the chain once per visit; pulling down reads it again. */
     private boolean followingSynced;
+    /** Favorites are read again from the chain once per visit too. */
+    private boolean favoritesSynced;
+    private FavoriteReorder reorder;
 
     private SwipeRefreshLayout refresh;
     private TextView empty;
@@ -175,8 +186,14 @@ public class WorksActivity extends BaseCryptoActivity {
         list.setLayoutManager(new LinearLayoutManager(this));
         adapter = new Adapter();
         list.setAdapter(adapter);
+        reorder = new FavoriteReorder(list, new FavoriteReorder.Host() {
+            @Override public List<?> shownRows() { return shown; }
+            @Override public boolean canReorder() { return tab == Tab.FAVORITES && filterText().isEmpty(); }
+            @Override public void onReordered() { saveFavoriteOrder(); }
+        });
         refresh.setOnRefreshListener(() -> {
             if (tab == Tab.FOLLOWING) followingSynced = false;
+            if (tab == Tab.FAVORITES) favoritesSynced = false;
             reload();
         });
 
@@ -194,6 +211,7 @@ public class WorksActivity extends BaseCryptoActivity {
                 @Override public void onTabUnselected(TabLayout.Tab t) {}
                 @Override public void onTabReselected(TabLayout.Tab t) {
                     if (tab == Tab.FOLLOWING) followingSynced = false;
+                    if (tab == Tab.FAVORITES) favoritesSynced = false;
                     reload();
                 }
             });
@@ -297,11 +315,12 @@ public class WorksActivity extends BaseCryptoActivity {
         applyFilter();
     }
 
-    /** Following or Drafts, from this phone — and for Following, then from the chain. */
+    /** Following, Favorites or Drafts, from this phone — and for the first two, then from the chain. */
     private void loadLocal() {
         int requestGeneration = generation;
         Tab requestTab = tab;
-        boolean sync = requestTab == Tab.FOLLOWING && !followingSynced;
+        boolean sync = (requestTab == Tab.FOLLOWING && !followingSynced)
+                || (requestTab == Tab.FAVORITES && !favoritesSynced);
         refresh.setRefreshing(true);
         new Thread(() -> {
             List<Row> local = localRows(requestTab);
@@ -312,14 +331,20 @@ public class WorksActivity extends BaseCryptoActivity {
                 refresh.setRefreshing(sync);
             });
             if (!sync) return;
-            int noticed = WorkFollowing.sync(this, fid, kind);
+            boolean failed;
+            if (requestTab == Tab.FAVORITES) {
+                failed = !FavoriteSync.refresh(fid, FavoriteKind.of(kind));
+            } else {
+                failed = WorkFollowing.sync(this, fid, kind) < 0;
+            }
             List<Row> synced = localRows(requestTab);
             int unreadAfter = new WorkStore(fid).unreadCount(kind);
             runOnUiThread(() -> {
-                followingSynced = true;
+                if (requestTab == Tab.FAVORITES) favoritesSynced = true; else followingSynced = true;
                 if (isFinishing() || requestGeneration != generation) return;
                 refresh.setRefreshing(false);
-                if (noticed < 0) ToastUtils.makeText(this, R.string.work_following_failed);
+                if (failed) ToastUtils.makeText(this, requestTab == Tab.FAVORITES
+                        ? R.string.favorites_refresh_failed : R.string.work_following_failed);
                 showLocal(requestTab, synced, unreadAfter);
             });
         }).start();
@@ -330,6 +355,17 @@ public class WorksActivity extends BaseCryptoActivity {
         List<Row> out = new ArrayList<>();
         if (requestTab == Tab.FOLLOWING) {
             for (WorkStore.FollowedWork row : store.followed(kind)) out.add(new Row(row.getWork(), row, null));
+        } else if (requestTab == Tab.FAVORITES) {
+            for (FavoriteStore.FavoriteItem item : new FavoriteStore(fid).list(FavoriteKind.of(kind))) {
+                Work work = item.record(Work.class);
+                if (work == null) {
+                    work = new Work();
+                    work.setId(item.getItemId());
+                }
+                Row row = new Row(work, null, null);
+                row.favorite = item;
+                out.add(row);
+            }
         } else {
             for (WorkStore.PublishDraft draft : store.drafts(kind)) out.add(new Row(draft.getWork(), null, draft));
         }
@@ -410,10 +446,14 @@ public class WorksActivity extends BaseCryptoActivity {
 
     // ---- filtering ----
 
+    private String filterText() {
+        return searchInput == null || searchInput.getText() == null ? ""
+                : searchInput.getText().toString().trim().toLowerCase(Locale.ROOT);
+    }
+
     /** The loaded rows that match the search box, typed but not yet sent to the chain. */
     private void applyFilter() {
-        String text = searchInput == null || searchInput.getText() == null ? ""
-                : searchInput.getText().toString().trim().toLowerCase(Locale.ROOT);
+        String text = filterText();
         WorkManager.SearchField field = searchField == null ? null : selectedField();
         shown.clear();
         for (Row row : rows) {
@@ -423,7 +463,7 @@ public class WorksActivity extends BaseCryptoActivity {
         if (!shown.isEmpty()) {
             empty.setVisibility(View.GONE);
         } else if (!rows.isEmpty()) {
-            showEmpty(getString(R.string.work_no_loaded_match, text));
+            showEmpty(getString(tab.chain != null ? R.string.work_no_loaded_match : R.string.favorites_no_match, text));
         } else if (!loading && !refresh.isRefreshing()) {
             showEmpty(emptyText());
         } else {
@@ -435,6 +475,7 @@ public class WorksActivity extends BaseCryptoActivity {
         if (chainQuery != null) return getString(R.string.work_search_none);
         switch (tab) {
             case FOLLOWING: return getString(R.string.work_empty_following);
+            case FAVORITES: return getString(R.string.favorites_empty_work);
             case MINE: return getString(kind.emptyMine);
             case DISCOVER: return getString(kind.emptyDiscover);
             case DELETED: return getString(kind.emptyDeleted);
@@ -502,6 +543,28 @@ public class WorksActivity extends BaseCryptoActivity {
                     runOnUiThread(this::reload);
                 }).start())
                 .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    /** The Favorites tab was dragged into a new order: keep it. */
+    private void saveFavoriteOrder() {
+        rows.clear();
+        rows.addAll(shown);
+        List<String> ids = new ArrayList<>();
+        for (Row row : rows) if (row.favorite != null) ids.add(row.favorite.getItemId());
+        new Thread(() -> new FavoriteStore(fid).reorder(FavoriteKind.of(kind), ids)).start();
+    }
+
+    private void askRemoveFavorite(Row row) {
+        new AlertDialog.Builder(this)
+                .setTitle(row.work.getTitle() == null || row.work.getTitle().isEmpty()
+                        ? getString(R.string.image_untitled) : row.work.getTitle())
+                .setItems(new CharSequence[]{getString(R.string.favorites_remove)}, (d, which) -> {
+                    rows.remove(row);
+                    applyFilter();
+                    String id = row.favorite.getItemId();
+                    new Thread(() -> new FavoriteStore(fid).remove(FavoriteKind.of(kind), id)).start();
+                })
                 .show();
     }
 
@@ -579,6 +642,11 @@ public class WorksActivity extends BaseCryptoActivity {
                 line.append(changeLabel(row.followed)).append(" · ");
             }
             if (row.draft != null) line.append(getString(R.string.work_draft_chip)).append(" · ");
+            if (row.favorite != null && row.favorite.isMissing()) {
+                line.append(getString(R.string.favorites_not_found)).append(" · ");
+            } else if (row.favorite != null && Boolean.TRUE.equals(work.getDeleted())) {
+                line.append(getString(R.string.work_change_deleted)).append(" · ");
+            }
             if (tab != Tab.MINE && tab != Tab.DELETED && tab != Tab.DRAFTS && work.getPublisher() != null) {
                 line.append(shortId(work.getPublisher())).append(" · ");
             }
@@ -604,7 +672,8 @@ public class WorksActivity extends BaseCryptoActivity {
             thumb.setTag(tag);
             int sizePx = (int) (64 * getResources().getDisplayMetrics().density);
             // Other people's pictures are fetched on their detail page, not for a whole list.
-            boolean download = tab == Tab.MINE || tab == Tab.DELETED || tab == Tab.DRAFTS;
+            // Favorites are few and chosen, so theirs are fetched too.
+            boolean download = tab == Tab.MINE || tab == Tab.DELETED || tab == Tab.DRAFTS || tab == Tab.FAVORITES;
             TokenLogoManager.Callback show = bitmap -> {
                 if (bitmap != null && tag.equals(thumb.getTag())) {
                     thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -616,11 +685,28 @@ public class WorksActivity extends BaseCryptoActivity {
             } else if (work.getCover() != null) {
                 TokenLogoManager.getInstance(WorksActivity.this).loadCover(work.getCover(), sizePx, download, show);
             }
+            // A bookmark on every published row but the Favorites tab's own, which has the
+            // drag handle there instead.
+            ImageView favorite = view.findViewById(R.id.work_favorite);
+            boolean bookmark = !pick && row.draft == null && row.favorite == null;
+            FavoriteButtons.bind(favorite, bookmark ? FavoriteKind.of(kind) : null, work.getId(), null, work);
+            ImageView drag = view.findViewById(R.id.work_drag);
+            drag.setVisibility(row.favorite != null ? View.VISIBLE : View.GONE);
+            if (row.favorite != null) reorder.bindHandle(drag, holder);
             view.setOnClickListener(v -> open(row));
-            view.setOnLongClickListener(row.draft == null ? null : v -> {
-                discardDraft(row);
-                return true;
-            });
+            if (row.draft != null) {
+                view.setOnLongClickListener(v -> {
+                    discardDraft(row);
+                    return true;
+                });
+            } else if (row.favorite != null) {
+                view.setOnLongClickListener(v -> {
+                    askRemoveFavorite(row);
+                    return true;
+                });
+            } else {
+                view.setOnLongClickListener(null);
+            }
         }
     }
 }
