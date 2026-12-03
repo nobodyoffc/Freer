@@ -192,14 +192,11 @@ public class CreatePasswordActivity extends AppCompatActivity {
                     return;
                 }
 
-                // No existing password/config means this is a genuine first-time user.
-                // Capture it before we store the new config below.
-                boolean isFirstUser = ConfigureManager.loadConfigMap(this).isEmpty();
                 Configure configure = ConfigureManager.createConfigure(passwordBytes);
                 if (!configureManager.storeConfigure(this, configure)) {
                     throw new IllegalStateException("Failed to save the configuration");
                 }
-                runOnUiThread(() -> openNewVault(configure, isFirstUser));
+                runOnUiThread(() -> openNewVault(configure));
             } catch (Exception e) {
                 TimberLogger.e(TAG, "Error creating password: " + e.getMessage(), e);
                 runOnUiThread(() -> {
@@ -210,40 +207,24 @@ public class CreatePasswordActivity extends AppCompatActivity {
         }).start();
     }
 
-    private void openNewVault(Configure configure, boolean isFirstUser) {
+    private void openNewVault(Configure configure) {
         DatabaseManager.getInstance().setCurrentPasswordName(configure.getPasswordName());
         ConfigureManager.getInstance().setConfigure(configure);
 
-        // Brand-new user (no prior password/config): auto-create a random FID and
-        // drop them straight onto Home, skipping the otherwise-empty identity chooser.
-        // A first-time user is never in the background-timeout flow, so handle it here.
-        if (isFirstUser) {
-            bootstrapFirstIdentityAndLaunchHome(configure);
-            return;
-        }
-
-        // Check if this is from background timeout
-        boolean fromBackgroundTimeout = getIntent().getBooleanExtra(FROM_BACKGROUND_TIMEOUT, false);
-
-        if (fromBackgroundTimeout) {
-            // Clean up old session before proceeding
+        // Locked while another vault was open: put that session away first.
+        if (getIntent().getBooleanExtra(FROM_BACKGROUND_TIMEOUT, false)) {
             cleanupOldSession();
-
-            // Launch ChooseCidActivity directly
-            Intent intent = new Intent(this, ChooseCidActivity.class);
-            intent.putExtra(FROM_NEW_PASSWORD, true);
-            startActivity(intent);
-
-            // Close CheckPasswordActivity and CreatePasswordActivity, leaving only ChooseCidActivity
-            finishAffinity();
-        } else {
-            setResult(RESULT_OK);
-            finish();
         }
+
+        // Every new vault starts with a random FID and opens on it, the first
+        // vault or the fifth alike. A new vault that opened on an empty chooser
+        // only when others existed would tell whoever watches that this person
+        // already had a vault.
+        bootstrapFirstIdentityAndLaunchHome(configure);
     }
 
     /**
-     * Bootstraps a brand-new user: generates a random FID, creates its Setting,
+     * Opens a new vault on a random FID: generates it, creates its Setting,
      * sets it as the current identity and launches HomeActivity directly, clearing
      * the auth stack. This mirrors ChooseCidActivity's from-new-password path but
      * skips the (empty) identity chooser entirely. On any failure it falls back to
@@ -271,9 +252,17 @@ public class CreatePasswordActivity extends AppCompatActivity {
             finish();
         } catch (Exception e) {
             TimberLogger.e(TAG, "Failed to bootstrap first identity, falling back to chooser: " + e.getMessage(), e);
-            // Fall back to the normal flow: return OK so the caller opens ChooseCidActivity.
-            setResult(RESULT_OK);
-            finish();
+            if (getIntent().getBooleanExtra(FROM_BACKGROUND_TIMEOUT, false)) {
+                // The old session is gone: open the chooser for the new vault directly.
+                Intent intent = new Intent(this, ChooseCidActivity.class);
+                intent.putExtra(FROM_NEW_PASSWORD, true);
+                startActivity(intent);
+                finishAffinity();
+            } else {
+                // Return OK so the caller opens ChooseCidActivity.
+                setResult(RESULT_OK);
+                finish();
+            }
         }
     }
 
