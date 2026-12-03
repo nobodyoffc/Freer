@@ -3304,7 +3304,7 @@
     <string name="biometric_unlock_title">Open Freer</string>
     <string name="biometric_enroll_title">Turn on fingerprint / face unlock</string>
     <string name="biometric_use_password">Use password</string>
-    <string name="biometric_warning">Anyone who can hold the phone to your finger or face can open this vault.\n\nIf you keep more than one vault, a vault with biometric unlock is no longer hidden: the login screen offers biometric for it.\n\nThe password is still needed after a restart, every 3 days, and for backing up keys or changing the password.\n\nTurn it on for this vault?</string>
+    <string name="biometric_warning">Anyone who can hold the phone to your finger or face can open this vault.\n\nOnly one vault on this device can use fingerprint / face unlock. Turning it on here turns it off for any other vault.\n\nIf you keep more than one vault, a vault with biometric unlock is no longer hidden: the login screen offers biometric for it.\n\nThe password is still needed after a restart, every 3 days, and for backing up keys or changing the password.\n\nTurn it on for this vault?</string>
     <string name="biometric_enter_password">Enter this vault\'s password to turn on fingerprint / face unlock</string>
     <string name="biometric_turned_on">Fingerprint / face unlock is on for this vault</string>
     <string name="biometric_turn_off_prompt">Turn off fingerprint / face unlock? You will log in with the password only.</string>

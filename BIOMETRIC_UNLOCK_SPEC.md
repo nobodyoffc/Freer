@@ -55,12 +55,21 @@ is usually weaker than the vault password. The fallback is the vault password.
   StrongBox when available. Unlock with the framework `BiometricPrompt` and a
   `CryptoObject(Cipher)`. The record lives in the private SharedPreferences
   file `biometric_unlock`, excluded from backup. `bootId` = `Settings.Global.BOOT_COUNT`.
-- **iOS / Mac:** the DEK itself is a Keychain item (`kSecClassGenericPassword`,
-  service `freer.biometric.v1`, account = `vaultId`) with
-  `SecAccessControlCreateWithFlags(kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly,
-  .biometryCurrentSet)`. Reading it shows Face ID / Touch ID. The Keychain does
-  the wrap, so `iv`/`cipher` are not stored; the other fields go in
-  `UserDefaults` suite `biometric_unlock`. `bootId` = `kern.boottime` (sysctl).
+- **iOS / Mac:** `FCDomain/Configure/BiometricUnlock.swift`, shared by both
+  apps. Neither app has a separate data key: the vault's **symkey** (from the
+  password by the KDF) is what is sealed, and the vault id is `passwordName`.
+  A Secure Enclave P-256 key (CryptoKit, access control
+  `[.privateKeyUsage, .biometryCurrentSet]`, `WhenUnlockedThisDeviceOnly`)
+  is agreed with a throwaway P-256 key; HKDF-SHA256 (salt `freer.biometric.v1`,
+  info = vault id) of the shared secret is the AES-GCM key, AAD = vault id.
+  The record (enclave key handle, throwaway public key, sealed symkey,
+  enrollment `domainState`, `passwordAt`, `bootId`, `failedPrompts`) is the
+  file `biometric_unlock.json` in the app's base directory, excluded from
+  backup. Before the vault opens, the recovered symkey must match the vault's
+  verification token (`ConfigureManager.openConfigure(passwordName:symkey:)`).
+  `bootId` = `kern.boottime`. Not a Keychain item: on the Mac that needs a
+  provisioning profile the Developer ID build does not carry; enclave keys
+  through CryptoKit do not.
 
 ## When biometric is offered
 
@@ -95,7 +104,9 @@ and `bootId`. A password unlock of any **other** vault leaves the record alone.
 
 - Each biometric mismatch in our prompt adds 1 to `failures`. At **5** the
   record and the hardware key are deleted; the user must type the password and
-  turn biometric on again in Settings.
+  turn biometric on again in Settings. iOS/Mac only learn of a whole failed
+  prompt (the system allows several tries inside one), so there the record is
+  deleted after **2** failed prompts, about the same number of mismatches.
 - A system lockout (too many failures anywhere on the device) only falls back
   to the password; it does not count.
 - Key invalidated (new fingerprint/face added) → record deleted, toast
@@ -104,13 +115,15 @@ and `bootId`. A password unlock of any **other** vault leaves the record alone.
 
 ## Turning it on and off
 
-Settings menu → **Fingerprint / face unlock** (below *Change password*).
+Android: Settings menu → **Fingerprint / face unlock** (below *Change
+password*). iOS/Mac: Settings → Security → **Touch ID / Face ID unlock**.
 
 - **Off → On:** shows the warning below, asks for the open vault's password,
   then shows the biometric prompt to seal the DEK. Only the vault that is open
-  now can be enrolled. If another vault was enrolled, its record is
-  **silently replaced**: saying so would tell whoever holds this vault that
-  another vault exists.
+  now can be enrolled. If another vault was enrolled, its record is replaced.
+  The warning always says so in the **same fixed words**, whether or not
+  another vault is enrolled — or exists: a message shown only when one is
+  enrolled would tell whoever holds this vault that another vault exists.
 - **On → Off:** a confirm, then the record and hardware key are deleted. No
   password: turning it off only removes access.
 - The item shows "(on)" only when the *open* vault is the enrolled one.
@@ -118,6 +131,9 @@ Settings menu → **Fingerprint / face unlock** (below *Change password*).
 Warning text shown before turning it on:
 
 > Anyone who can hold the phone to your finger or face can open this vault.
+>
+> Only one vault on this device can use fingerprint / face unlock. Turning it
+> on here turns it off for any other vault.
 > If you keep more than one vault, a vault with biometric unlock is no longer
 > hidden: the login screen offers biometric for it. The password is still
 > needed after a restart, every 3 days, and for backing up keys or changing
@@ -134,9 +150,9 @@ Biometric opens the app only. These always ask for the password, unchanged:
 
 ## Lifecycle
 
-- **Password change** (data-key vault): the DEK is unchanged, so the record
-  stays valid. `passwordAt` is refreshed. (A legacy vault without a data key
-  cannot be enrolled.)
+- **Password change** (Android, data-key vault): the DEK is unchanged, so the
+  record stays valid. `passwordAt` is refreshed. (A legacy vault without a data
+  key cannot be enrolled.) iOS/Mac have no password change.
 - **Vault removed** (Remove me, last identity): if it is the enrolled vault,
   the record and hardware key are deleted.
 - **Backup / restore to another device:** the record is never backed up; the
