@@ -277,6 +277,8 @@ public final class ConstructFollowing {
             }
         }
 
+        TimberLogger.i(TAG, "%s: following %d, %d new to the feed, %d unread now, from height %d",
+                kind, followed.size(), newcomers.size(), noticed, from);
         cursor.setHeight(nextCursor(maxSeen, capped ? null : bestHeight, from));
         cursor.setFids(new ArrayList<>(followed));
         store.putCursor(kind, cursor);

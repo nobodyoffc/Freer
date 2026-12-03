@@ -48,6 +48,11 @@ public final class ChainPage<T> {
         try {
             fcdsl.setEntity(index.toLowerCase());
             FapiResponse response = ((FapiClient) client).search(fcdsl);
+            // A search that matches nothing is answered NOT_FOUND: an empty page, not a failure.
+            if (response != null && response.getCode() != null
+                    && response.getCode() == com.fc.fc_ajdk.fapi.FapiCode.NOT_FOUND) {
+                return new ChainPage<>(new ArrayList<>(), null, 0, 0L);
+            }
             if (response == null || response.getCode() == null || response.getCode() != 0) {
                 TimberLogger.w(TAG, "search %s: %s", index, response == null ? "no answer" : response.getMessage());
                 return null;
