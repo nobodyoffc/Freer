@@ -3221,6 +3221,26 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
     public FudpNode getFudpNode() { return fudpNode; }
     public FapiClient getFapiClient() { return fapiClient; }
     public DockServiceRegistry getDockRegistry() { return dockRegistry; }
+
+    /**
+     * The DOCKs a home tile depends on: my own for {@code "p2p_self"} (Talk), or every
+     * DOCK registered for {@code "square"}, {@code "team"} or {@code "room"}.
+     */
+    public java.util.Set<String> getDockUrlsForTile(String entityType) {
+        java.util.Set<String> urls = new java.util.HashSet<>();
+        if ("p2p_self".equals(entityType)) {
+            String own = dockScheduler != null ? dockScheduler.getOwnDockUrl() : null;
+            if (own != null) urls.add(own);
+            return urls;
+        }
+        if (dockRegistry == null) return urls;
+        for (java.util.List<DockServiceRegistry.DockEntry> entries : dockRegistry.getEntriesByDockUrl().values()) {
+            for (DockServiceRegistry.DockEntry e : entries) {
+                if (entityType.equals(e.entityType)) urls.add(e.dockUrl);
+            }
+        }
+        return urls;
+    }
     public DockFetchScheduler getDockScheduler() { return dockScheduler; }
 
     /**

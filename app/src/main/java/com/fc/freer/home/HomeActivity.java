@@ -76,6 +76,10 @@ public class HomeActivity extends AppCompatActivity {
     private TextView badgeTalk;
     private TextView badgeCash;
     private TextView badgeMail;
+    /** Bottom-corner marks: is the server behind the tile answering? */
+    private TileStatusMark markTalk, markGroup, markTeam, markRoom, markCash, markMail;
+    private TextView serverProblemLine;
+    private final Runnable connectionStatusListener = () -> runOnUiThread(this::updateTileStatus);
     private View talkView;
     private View dataView;
     // The getting-started checklist under the live FID card. It replaced the backup, top-up,
@@ -133,6 +137,7 @@ public class HomeActivity extends AppCompatActivity {
             badgeTalk = findViewById(R.id.badge_talk);
             badgeCash = findViewById(R.id.badge_cash);
             badgeMail = findViewById(R.id.badge_mail);
+            setupTileStatusMarks();
 
             // Set up click listener for Freer text
             TextView freerTextView = findViewById(R.id.freer_text);
@@ -1213,6 +1218,8 @@ public class HomeActivity extends AppCompatActivity {
 
     private void loadModules() {
         com.fc.freer.utils.StartupTrace.begin();
+        // Every server-backed tile waits for its first answer again.
+        com.fc.freer.im.ConnectionStatus.beginSession();
         // The chain syncs below wait for the first check of my own DOCK.
         com.fc.freer.utils.StartupSync.begin();
 
@@ -1260,10 +1267,14 @@ public class HomeActivity extends AppCompatActivity {
             if (!NetworkUtils.isNetworkAvailable(this)) {
                 TimberLogger.w(TAG, "Network is not available, skipping API initialization");
                 runOnUiThread(() -> ToastUtils.showWarning(this, getString(R.string.network_unavailable_continuing_offline)));
+                com.fc.freer.im.ConnectionStatus.baseResult(false, null);
             } else {
                 // Initialize API client groups with error handling
                 apiCenter.initiate(this);
                 com.fc.freer.utils.StartupTrace.mark("API services connected");
+                String baseUrl = apiCenter.getBaseConnectionUrl();
+                FapiClient base = (FapiClient) apiCenter.getClient(Service.ServiceType.FAPI_No1_NrC7);
+                com.fc.freer.im.ConnectionStatus.baseResult(base != null && base.isConfigured(), baseUrl);
             }
         } catch (Exception e) {
             TimberLogger.e(TAG, "Error initializing API services: %s", e.getMessage(), e);
@@ -1774,9 +1785,117 @@ public class HomeActivity extends AppCompatActivity {
             // Keep the Talk/Data tiles' enabled state in sync with DOCK/DISK availability.
             updateTalkTileState();
             updateDataTileState();
+            updateTileStatus();
         } catch (Exception e) {
             TimberLogger.e(TAG, "Error updating badges: " + e.getMessage(), e);
         }
+    }
+
+    // ---- server status marks on the tiles ----
+
+    /** The tile kinds whose content comes from a DOCK: Talk is my own, the rest the groups'. */
+    private static final String TALK = "p2p_self", SQUARE = "square", TEAM = "team", ROOM = "room";
+
+    private void setupTileStatusMarks() {
+        serverProblemLine = findViewById(R.id.serverProblemLine);
+        if (serverProblemLine != null) {
+            serverProblemLine.setOnClickListener(v ->
+                    startActivity(new Intent(this, ApiServicesActivity.class)));
+        }
+        markTalk = dockMark(badgeTalk, TALK);
+        markGroup = dockMark(badgeGroup, SQUARE);
+        markTeam = dockMark(badgeTeam, TEAM);
+        markRoom = dockMark(badgeRoom, ROOM);
+        markCash = syncMark(badgeCash, com.fc.freer.im.ConnectionStatus.Sync.CASH);
+        markMail = syncMark(badgeMail, com.fc.freer.im.ConnectionStatus.Sync.MAIL);
+        com.fc.freer.im.ConnectionStatus.addListener(connectionStatusListener);
+        updateTileStatus();
+    }
+
+    private TileStatusMark dockMark(View badge, String tile) {
+        TileStatusMark mark = TileStatusMark.attach(badge);
+        if (mark == null) return null;
+        mark.setActions(v -> retryDocks(tile), v -> {
+            java.util.List<String> failures =
+                    com.fc.freer.im.ConnectionStatus.failures(tileDockUrls(tile));
+            if (!failures.isEmpty()) ToastUtils.makeText(this, android.text.TextUtils.join("\n", failures));
+            return true;
+        });
+        return mark;
+    }
+
+    private TileStatusMark syncMark(View badge, com.fc.freer.im.ConnectionStatus.Sync sync) {
+        TileStatusMark mark = TileStatusMark.attach(badge);
+        if (mark == null) return null;
+        mark.setActions(v -> retrySync(sync), v -> {
+            String base = com.fc.freer.im.ConnectionStatus.getBaseUrl();
+            ToastUtils.makeText(this, getString(R.string.tile_status_sync_failed,
+                    base != null ? base : getString(R.string.tile_status_no_server)));
+            return true;
+        });
+        return mark;
+    }
+
+    /** The DOCKs behind a tile, as the running ImManager knows them; empty without one. */
+    private java.util.Set<String> tileDockUrls(String tile) {
+        Setting setting = SettingManager.getInstance().getCurrentSetting();
+        ImManager im = setting != null ? setting.getImManager() : null;
+        return im != null ? im.getDockUrlsForTile(tile) : java.util.Collections.emptySet();
+    }
+
+    private void updateTileStatus() {
+        if (isFinishing()) return;
+        if (markTalk != null) markTalk.show(com.fc.freer.im.ConnectionStatus.forDocks(tileDockUrls(TALK)));
+        if (markGroup != null) markGroup.show(com.fc.freer.im.ConnectionStatus.forDocks(tileDockUrls(SQUARE)));
+        if (markTeam != null) markTeam.show(com.fc.freer.im.ConnectionStatus.forDocks(tileDockUrls(TEAM)));
+        if (markRoom != null) markRoom.show(com.fc.freer.im.ConnectionStatus.forDocks(tileDockUrls(ROOM)));
+        if (markCash != null) markCash.show(com.fc.freer.im.ConnectionStatus.forSync(com.fc.freer.im.ConnectionStatus.Sync.CASH));
+        if (markMail != null) markMail.show(com.fc.freer.im.ConnectionStatus.forSync(com.fc.freer.im.ConnectionStatus.Sync.MAIL));
+
+        if (serverProblemLine != null) {
+            boolean baseDown = Boolean.FALSE.equals(com.fc.freer.im.ConnectionStatus.isBaseOk());
+            String base = com.fc.freer.im.ConnectionStatus.getBaseUrl();
+            serverProblemLine.setText(base != null
+                    ? getString(R.string.server_problem_line, base)
+                    : getString(R.string.server_problem_line_none));
+            serverProblemLine.setVisibility(baseDown ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    /** Tap on a failed mark: reconnect to each failed DOCK behind the tile and check it now. */
+    private void retryDocks(String tile) {
+        Setting setting = SettingManager.getInstance().getCurrentSetting();
+        ImManager im = setting != null ? setting.getImManager() : null;
+        if (im == null) return;
+        java.util.List<String> failed = com.fc.freer.im.ConnectionStatus.failedDocks(im.getDockUrlsForTile(tile));
+        if (failed.isEmpty()) return;
+        ToastUtils.makeText(this, getString(R.string.tile_status_retrying));
+        for (String url : failed) {
+            com.fc.freer.im.ConnectionStatus.dockRetrying(url);
+            // A reconnect that fails starts no fetch, so nothing else would report it.
+            im.retryDockNow(url, up -> {
+                if (!Boolean.TRUE.equals(up)) {
+                    com.fc.freer.im.ConnectionStatus.dockResult(url, false, getString(R.string.tile_status_unreachable));
+                }
+            });
+        }
+    }
+
+    /** Tap on a failed Cash or Cmail mark: run that sync again, toasting what it adds. */
+    private void retrySync(com.fc.freer.im.ConnectionStatus.Sync sync) {
+        ToastUtils.makeText(this, getString(R.string.tile_status_retrying));
+        com.fc.freer.im.ConnectionStatus.syncRetrying(sync);
+        new Thread(() -> {
+            if (sync == com.fc.freer.im.ConnectionStatus.Sync.CASH) {
+                CashManager cash = FidManager.getInstance().getCashManager();
+                if (cash != null) cash.refreshCashFromAPI(this, true);
+                else com.fc.freer.im.ConnectionStatus.syncResult(sync, false);
+            } else {
+                MailManager mail = MailManager.getInstance();
+                if (mail != null) mail.refreshEntitiesFromAPI(this, true);
+                else com.fc.freer.im.ConnectionStatus.syncResult(sync, false);
+            }
+        }).start();
     }
 
     private void setBadgeCount(TextView badge, int count) {
@@ -1841,6 +1960,7 @@ public class HomeActivity extends AppCompatActivity {
         // Unregister stranger peer callback
         unregisterStrangerPeerCallback();
         MailManager.removeUnreadChangeListener(mailUnreadListener);
+        com.fc.freer.im.ConnectionStatus.removeListener(connectionStatusListener);
 
         TimberLogger.d(TAG, "HomeActivity onDestroy completed");
     }

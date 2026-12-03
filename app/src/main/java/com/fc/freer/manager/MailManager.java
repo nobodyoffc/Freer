@@ -76,6 +76,12 @@ public class MailManager extends FcManager<Mail> {
         super(Mail.class, MAIL);
     }
 
+    /** The Cmail tile shows whether this login's sync reached the chain. */
+    @Override
+    protected void onRefreshEnded(boolean ok) {
+        com.fc.freer.im.ConnectionStatus.syncResult(com.fc.freer.im.ConnectionStatus.Sync.MAIL, ok);
+    }
+
     /**
      * Gets the singleton instance of MailManager.
      *

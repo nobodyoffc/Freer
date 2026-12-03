@@ -139,6 +139,10 @@ public abstract class FcManager<T extends FcEntity> {
         return true;
     }
 
+    /** A refresh from the chain has ended, and whether it reached the chain. */
+    protected void onRefreshEnded(boolean ok) {
+    }
+
     protected abstract void preprocessDB();
 
     /**
@@ -315,6 +319,7 @@ public abstract class FcManager<T extends FcEntity> {
         } else {
             added = loadEarlierEntitiesFromAPI(context);
         }
+        onRefreshEnded(added >= 0);
 
         if(added > 0) {
             onEntitiesAdded(added);

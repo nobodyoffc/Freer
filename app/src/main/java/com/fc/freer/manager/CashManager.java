@@ -1728,6 +1728,8 @@ public class CashManager {
             // unconfirmed income and mark mempool-spent cashes before any spending.
             applyMempoolOverlay(context);
         }
+        // The Cash tile shows whether this reached the chain.
+        com.fc.freer.im.ConnectionStatus.syncResult(com.fc.freer.im.ConnectionStatus.Sync.CASH, added >= 0);
 
         if(added>0 && announce) {
             if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {

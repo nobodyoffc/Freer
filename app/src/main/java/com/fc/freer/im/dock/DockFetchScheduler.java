@@ -352,7 +352,7 @@ public class DockFetchScheduler {
             // Attempt a cooldown-guarded reconnect instead of skipping forever.
             client = registry.recoverDock(dockUrl);
             if (client == null) {
-                firstPassDone(dockUrl, "unreachable");
+                fetchEnded(dockUrl, false, "unreachable");
                 return; // still cooling down or reconnect failed; retry next cycle
             }
             TimberLogger.i(TAG, "Re-established DOCK connection for %s", dockUrl);
@@ -409,7 +409,7 @@ public class DockFetchScheduler {
                         callback.onFetchError(dockUrl, errorMsg);
                     }
                     reached = false;
-                    firstPassDone(dockUrl, "failed: " + errorMsg);
+                    fetchEnded(dockUrl, false, errorMsg);
                     break;
                 }
 
@@ -440,7 +440,7 @@ public class DockFetchScheduler {
                 saveRecipients();
             }
             if (reached) {
-                firstPassDone(dockUrl, allItems.size() + " items for " + recipientIds.size() + " recipients");
+                fetchEnded(dockUrl, true, allItems.size() + " items for " + recipientIds.size() + " recipients");
             }
             if (reached && running && callback != null) {
                 callback.onFetchSucceeded(dockUrl);
@@ -456,7 +456,7 @@ public class DockFetchScheduler {
             // path above: preserve progress so re-delivery doesn't occur after recovery.
             registry.invalidateClient(dockUrl);
             registry.markFailed(dockUrl);
-            firstPassDone(dockUrl, "error: " + e.getMessage());
+            fetchEnded(dockUrl, false, e.getMessage());
             if (callback != null) {
                 callback.onFetchError(dockUrl, e.getMessage());
             }
@@ -464,13 +464,15 @@ public class DockFetchScheduler {
     }
 
     /**
-     * Note in the startup timeline how a DOCK's first fetch of this login ended. My own
-     * DOCK's, however it ended, also lets the login's chain syncs start.
+     * A fetch of one DOCK has ended. Its result goes to the home tiles; the first one of
+     * this login also goes in the startup timeline, and my own DOCK's, however it ended,
+     * lets the login's chain syncs start.
      */
-    private void firstPassDone(String dockUrl, String outcome) {
+    private void fetchEnded(String dockUrl, boolean ok, String outcome) {
+        com.fc.freer.im.ConnectionStatus.dockResult(dockUrl, ok, ok ? null : outcome);
         boolean own = dockUrl.equals(getOwnDockUrl());
-        StartupTrace.markOnce("dock:" + dockUrl, "first fetch of %s DOCK %s: %s",
-                own ? "my own" : "group", dockUrl, outcome);
+        StartupTrace.markOnce("dock:" + dockUrl, "first fetch of %s DOCK %s: %s%s",
+                own ? "my own" : "group", dockUrl, ok ? "" : "failed: ", outcome);
         if (own) StartupSync.release("my own DOCK checked");
     }
 

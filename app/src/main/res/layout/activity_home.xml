@@ -97,6 +97,19 @@
     <!-- Getting started checklist; hidden unless a step is still to do -->
     <include layout="@layout/layout_getting_started_card" />
 
+    <!-- Shown when the API server can't be reached: says why tiles carry a failed mark -->
+    <TextView
+        android:id="@+id/serverProblemLine"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="4dp"
+        android:background="@color/nobody_banner_background"
+        android:padding="8dp"
+        android:textColor="@color/nobody_banner_text"
+        android:textSize="13sp"
+        android:visibility="gone" />
+
     <!-- Bottom Icon Container (3/4 of screen) -->
 
     <androidx.core.widget.NestedScrollView

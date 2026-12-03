@@ -3214,4 +3214,14 @@
     <string name="mnemonic_already_added">%1$d 个已存在，已跳过</string>
     <string name="mnemonic_deriving">正在派生密钥…</string>
     <string name="mnemonic_not_saved_note">Freer 只保存所勾选地址的私钥，不保存助记词。请自行保管助记词作为备份。长按地址可复制。</string>
+    <!-- 首页图标状态标记：图标背后的服务器是否有应答 -->
+    <string name="tile_status_loading">正在等待服务器</string>
+    <string name="tile_status_failed">无法连接服务器。点按重试，长按查看详情。</string>
+    <string name="tile_status_partial">部分服务器无法连接。点按重试，长按查看详情。</string>
+    <string name="tile_status_retrying">正在重试…</string>
+    <string name="tile_status_unreachable">无法连接</string>
+    <string name="tile_status_sync_failed">无法从 API 服务器 %1$s 同步</string>
+    <string name="tile_status_no_server">没有 API 服务器</string>
+    <string name="server_problem_line">无法连接 API 服务器 %1$s，带标记的图标无法加载。点此选择服务器。</string>
+    <string name="server_problem_line_none">无法连接任何 API 服务器，带标记的图标无法加载。点此选择服务器。</string>
 </resources>

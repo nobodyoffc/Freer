@@ -3266,4 +3266,14 @@
     <string name="mnemonic_already_added">%1$d already added, skipped</string>
     <string name="mnemonic_deriving">Deriving keys…</string>
     <string name="mnemonic_not_saved_note">Freer saves only the private keys of the addresses you tick, not the phrase. Keep your phrase as the backup. Long-press an address to copy it.</string>
+    <!-- Home tile status marks: whether the server behind a tile answered -->
+    <string name="tile_status_loading">Waiting for the server</string>
+    <string name="tile_status_failed">Couldn\'t reach the server. Tap to retry, long-press for details.</string>
+    <string name="tile_status_partial">Some servers couldn\'t be reached. Tap to retry, long-press for details.</string>
+    <string name="tile_status_retrying">Retrying…</string>
+    <string name="tile_status_unreachable">unreachable</string>
+    <string name="tile_status_sync_failed">Couldn\'t sync from the API server %1$s</string>
+    <string name="tile_status_no_server">no API server</string>
+    <string name="server_problem_line">Can\'t reach the API server %1$s, so the marked tiles can\'t load. Tap to choose servers.</string>
+    <string name="server_problem_line_none">Can\'t reach any API server, so the marked tiles can\'t load. Tap to choose servers.</string>
 </resources>
