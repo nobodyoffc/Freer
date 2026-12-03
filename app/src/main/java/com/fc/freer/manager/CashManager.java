@@ -247,13 +247,28 @@ public class CashManager {
         // Load cached totals from database state for the new FID
         totalCashOnChain = getStateTotal();
 
+        syncAtLogin(context);
+    }
+
+    /**
+     * The sync a login starts. {@link #initialize} runs it for a new instance; a login
+     * that finds this manager already made for the same FID (the vault was locked and
+     * opened again) calls it itself, or the Cash tile would wait for it forever.
+     */
+    public void syncAtLogin(Context context) {
         // Fork check, then load cash data - use refreshCashFromAPI if we have existing state,
         // otherwise loadEarlierCashFromAPI. At login both wait for the first check for new
         // messages instead of holding up the whole startup thread; anywhere else they run
         // right here, as callers expect.
         Runnable sync = () -> {
-            if (Boolean.TRUE.equals(isRollback(context))) rollBack(context);
-            refreshCashFromAPI(context, false);
+            try {
+                if (Boolean.TRUE.equals(isRollback(context))) rollBack(context);
+                refreshCashFromAPI(context, false);
+            } catch (RuntimeException e) {
+                // Stopped before it could report: the Cash tile would spin for ever.
+                com.fc.freer.im.ConnectionStatus.syncResult(com.fc.freer.im.ConnectionStatus.Sync.CASH, false);
+                throw e;
+            }
         };
         if (!com.fc.freer.utils.StartupSync.deferIfHolding("Cash", sync)) sync.run();
     }

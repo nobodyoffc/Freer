@@ -1373,8 +1373,13 @@ public class HomeActivity extends AppCompatActivity {
                         TimberLogger.d(TAG, "Loaded AppManager for FID: %s", fid);
                         break;
 
+                    // A manager already made for this FID (the vault was locked and opened
+                    // again in the same process) is handed back without its login sync,
+                    // and its tile, set loading again above, would spin for ever: sync it.
                     case CASH:
+                        CashManager cashBefore = CashManager.getInstance();
                         CashManager cashManager = CashManager.getInstance(this, fid);
+                        if (cashManager == cashBefore) cashManager.syncAtLogin(getApplicationContext());
                         FidManager.getInstance().setCashManager(cashManager);
                         TimberLogger.d(TAG, "Loaded CashManager for FID: %s", fid);
                         break;
@@ -1386,12 +1391,16 @@ public class HomeActivity extends AppCompatActivity {
                         break;
 
                     case CONTACT:
+                        ContactManager contactBefore = ContactManager.getInstance();
                         ContactManager contactManager = ContactManager.getInstance(this, fid);
+                        if (contactManager == contactBefore) contactManager.syncAtLogin(getApplicationContext());
                         FidManager.getInstance().setContactManager(contactManager);
                         TimberLogger.d(TAG, "Loaded ContactManager for FID: %s", fid);
                         break;
                     case MAIL:
+                        MailManager mailBefore = MailManager.getInstance();
                         MailManager mailManager = MailManager.getInstance(this, fid);
+                        if (mailManager == mailBefore) mailManager.syncAtLogin(getApplicationContext());
                         FidManager.getInstance().setMailManager(mailManager);
                         TimberLogger.d(TAG, "Loaded MailManager for FID: %s", fid);
                         break;

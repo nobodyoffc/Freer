@@ -118,16 +118,39 @@ public abstract class FcManager<T extends FcEntity> {
         }
         preprocessDB();
 
+        syncAtLogin(context);
+    }
+
+    /**
+     * The sync a login starts: the fork check, then this entity's changes from the chain.
+     * {@link #initialize} runs it for a new instance; a login that finds this manager
+     * already made for the same FID (the vault was locked and opened again) calls it
+     * itself, or the home tile that waits on it would never get its answer.
+     */
+    public void syncAtLogin(Context context) {
         boolean sync = syncOnInitialize();
         // At login the fork check (a round trip to the chain) waits with the sync it guards,
         // behind the first check for new messages; anywhere else it runs here, as before.
         if (com.fc.freer.utils.StartupSync.deferIfHolding(getClass().getSimpleName(), () -> {
-            if (Boolean.TRUE.equals(isRollback(context))) rollBack(context);
-            if (sync) refreshEntitiesFromAPI(context, false);
+            try {
+                if (Boolean.TRUE.equals(isRollback(context))) rollBack(context);
+                if (sync) refreshEntitiesFromAPI(context, false);
+            } catch (RuntimeException e) {
+                // Stopped before it could report: the tile waiting on it would spin for ever.
+                if (sync) onRefreshEnded(false);
+                throw e;
+            }
         })) return;
 
         if(Boolean.TRUE.equals(isRollback(context))) rollBack(context);
-        if (sync) new Thread(() -> refreshEntitiesFromAPI(context, false)).start();
+        if (sync) new Thread(() -> {
+            try {
+                refreshEntitiesFromAPI(context, false);
+            } catch (RuntimeException e) {
+                onRefreshEnded(false);
+                throw e;
+            }
+        }).start();
     }
 
     /**
