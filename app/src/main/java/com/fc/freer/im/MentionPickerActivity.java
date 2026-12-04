@@ -246,10 +246,17 @@ public class MentionPickerActivity extends BaseCryptoActivity {
         NobodyUi.resolveAsync(wanted);
         new Thread(() -> {
             FapiClient client = fapiClient();
-            if (client == null) return;
+            if (client == null) {
+                runOnUiThread(() -> asked.removeAll(wanted));
+                return;
+            }
             try {
                 Map<String, Freer> found = client.freerByIds(wanted);
-                if (found == null || found.isEmpty()) return;
+                if (found == null) {
+                    runOnUiThread(() -> asked.removeAll(wanted));
+                    return;
+                }
+                if (found.isEmpty()) return;
                 CidFidManager cids = CidFidManager.getInstance();
                 for (Map.Entry<String, Freer> e : found.entrySet()) {
                     String cid = e.getValue() != null ? e.getValue().getCid() : null;
@@ -258,6 +265,7 @@ public class MentionPickerActivity extends BaseCryptoActivity {
                 runOnUiThread(() -> adapter.notifyDataSetChanged());
             } catch (Exception e) {
                 TimberLogger.e(TAG, "Naming a page failed: %s", e.getMessage());
+                runOnUiThread(() -> asked.removeAll(wanted));
             }
         }).start();
     }
@@ -327,9 +335,23 @@ public class MentionPickerActivity extends BaseCryptoActivity {
 
     private void pick(String fid) {
         String cid = cidOf(fid);
+        if (cid != null && !cid.isEmpty()) {
+            finishWith(fid, cid);
+            return;
+        }
+        // Not named yet — the page's lookup is still out, or failed. Ask before writing the FID.
+        searching.setVisibility(View.VISIBLE);
+        recyclerView.setEnabled(false);
+        MentionCenter.resolveHandle(fid, handle -> {
+            if (isFinishing() || isDestroyed()) return;
+            finishWith(fid, handle);
+        });
+    }
+
+    private void finishWith(String fid, String handle) {
         Intent result = new Intent();
         result.putExtra(RESULT_FID, fid);
-        result.putExtra(RESULT_HANDLE, cid != null && !cid.isEmpty() ? cid : fid);
+        result.putExtra(RESULT_HANDLE, handle);
         setResult(RESULT_OK, result);
         finish();
     }

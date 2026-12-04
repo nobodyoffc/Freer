@@ -2482,9 +2482,11 @@ public class ChatActivity extends BaseCryptoActivity
     @Override
     public void onSpeakerAvatarLongClick(String fid) {
         if (imType == ImType.P2P || messageInput == null || !messageInput.isEnabled() || fid == null) return;
-        String cid = MentionCenter.cidOf(fid);
-        insertMention(cid != null && !cid.isEmpty() ? cid : fid);
-        showKeyboardOnInput();
+        MentionCenter.resolveHandle(fid, handle -> {
+            if (isFinishing() || isDestroyed() || messageInput == null) return;
+            insertMention(handle);
+            showKeyboardOnInput();
+        });
     }
 
     @Override

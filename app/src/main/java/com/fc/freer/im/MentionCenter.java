@@ -7,15 +7,25 @@ import com.fc.fc_ajdk.data.fcData.Mentions;
 import com.fc.fc_ajdk.data.fcData.Room;
 import com.fc.fc_ajdk.data.feipData.Square;
 import com.fc.fc_ajdk.data.feipData.Team;
+import com.fc.fc_ajdk.data.fchData.Freer;
+import com.fc.fc_ajdk.data.feipData.Service;
+import com.fc.fc_ajdk.fapi.client.FapiClient;
+import com.fc.fc_ajdk.utils.TimberLogger;
 import com.fc.freer.manager.CidFidManager;
+import com.fc.freer.utils.ApiCenter;
 import com.orhanobut.hawk.Hawk;
+
+import android.os.Handler;
+import android.os.Looper;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * Who has {@code @}ed the live identity where it has not yet looked, for the Todo page, the
@@ -59,6 +69,39 @@ public final class MentionCenter {
     public static String cidOf(String fid) {
         CidFidManager cids = CidFidManager.getInstance();
         return cids != null && fid != null ? cids.getCidByFid(fid) : null;
+    }
+
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+
+    /**
+     * The handle an {@code @} writes for {@code fid}: its CID where it has one, else the FID.
+     * A CID not yet known here is asked of the chain first, so a mention made before a name has
+     * arrived still names the member by CID. {@code onHandle} runs on the main thread.
+     */
+    public static void resolveHandle(String fid, Consumer<String> onHandle) {
+        String known = cidOf(fid);
+        if (known != null && !known.isEmpty() || fid == null) {
+            onHandle.accept(known != null && !known.isEmpty() ? known : fid);
+            return;
+        }
+        new Thread(() -> {
+            String cid = null;
+            try {
+                ApiCenter apiCenter = ApiCenter.getInstance();
+                FapiClient client = apiCenter != null
+                        ? (FapiClient) apiCenter.getClient(Service.ServiceType.FAPI_No1_NrC7) : null;
+                Map<String, Freer> found = client != null
+                        ? client.freerByIds(Collections.singletonList(fid)) : null;
+                Freer freer = found != null ? found.get(fid) : null;
+                cid = freer != null ? freer.getCid() : null;
+                CidFidManager cids = CidFidManager.getInstance();
+                if (cid != null && !cid.isEmpty() && cids != null) cids.add(fid, cid);
+            } catch (Exception e) {
+                TimberLogger.e("MentionCenter", "CID lookup failed: %s", e.getMessage());
+            }
+            final String handle = cid != null && !cid.isEmpty() ? cid : fid;
+            MAIN.post(() -> onHandle.accept(handle));
+        }).start();
     }
 
     /** How a group names the live identity besides its FID. */

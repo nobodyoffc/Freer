@@ -127,6 +127,12 @@ public class CidFidManager {
      * Get singleton instance of CidFidManager
      */
     public static synchronized CidFidManager getInstance() {
+        // Callers without a context (IM, mentions) used to get null until a screen with one had
+        // made the instance, and then showed FIDs where a CID was known. The store is app-wide.
+        if (instance == null) {
+            Context app = com.fc.freer.FreerApplication.getAppContext();
+            if (app != null) instance = new CidFidManager(app);
+        }
         return instance;
     }
     
