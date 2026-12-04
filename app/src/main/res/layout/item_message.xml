@@ -176,7 +176,7 @@
             android:maxLines="3"
             android:ellipsize="end"
             android:textSize="12sp"
-            android:textColor="#E6FFFFFF"
+            android:textColor="@color/hint"
             android:visibility="gone"
             tools:text="Bob\nSee you there"
             tools:visibility="visible" />
@@ -185,6 +185,7 @@
             android:id="@+id/outgoing_content"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_gravity="end"
             android:background="@drawable/message_bubble_outgoing"
             android:padding="10dp"
             android:textSize="14sp"
@@ -195,6 +196,7 @@
             android:id="@+id/outgoing_hat_container"
             android:layout_width="240dp"
             android:layout_height="wrap_content"
+            android:layout_gravity="end"
             android:background="@drawable/message_bubble_outgoing"
             android:visibility="gone" />
 
