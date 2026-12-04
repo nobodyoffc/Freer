@@ -24,6 +24,7 @@
     <color name="input_field_background">#FFFFFF</color>
     <color name="cash_card_background">#E8F4FD</color>
     <color name="cash_card_border">#BBDEFB</color>
+    <color name="record_panel">#F2F4F7</color>
     <color name="cash_card_dark_background">#E0E0E0</color>
 	<color name="selected_card_background">#E8E8E8</color>
     <color name="container_outline">#AAAAAA</color>

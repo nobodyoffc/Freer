@@ -238,6 +238,21 @@ public abstract class RecordListActivity<T> extends BaseCryptoActivity {
         super.onCreate(savedInstanceState);
     }
 
+    /** The selected tab's label is bold; the others are plain. */
+    private void boldSelectedTab() {
+        int selected = tabs.getSelectedTabPosition();
+        for (int i = 0; i < tabs.getTabCount(); i++) {
+            TabLayout.Tab t = tabs.getTabAt(i);
+            if (t == null) continue;
+            TabLayout.TabView view = t.view;
+            for (int c = 0; c < view.getChildCount(); c++) {
+                if (view.getChildAt(c) instanceof TextView) {
+                    ((TextView) view.getChildAt(c)).setTypeface(null, i == selected ? Typeface.BOLD : Typeface.NORMAL);
+                }
+            }
+        }
+    }
+
     @Override
     protected void initializeViews() {
         refresh = findViewById(R.id.record_refresh);
@@ -273,9 +288,14 @@ public abstract class RecordListActivity<T> extends BaseCryptoActivity {
         tab = initialTab();
         for (TabSpec t : tabSpecs) tabs.addTab(tabs.newTab().setText(t.label));
         tabs.selectTab(tabs.getTabAt(tabSpecs.indexOf(tab)));
-        tabs.setVisibility(tabSpecs.size() > 1 ? View.VISIBLE : View.GONE);
+        boolean tabbed = tabSpecs.size() > 1;
+        tabs.setVisibility(tabbed ? View.VISIBLE : View.GONE);
+        // With a tab row the panel's flat bottom joins the selected tab; alone it is rounded all round.
+        findViewById(R.id.record_panel).setBackgroundResource(tabbed ? R.drawable.record_panel : R.drawable.record_panel_alone);
+        boldSelectedTab();
         tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
             @Override public void onTabSelected(TabLayout.Tab t) {
+                boldSelectedTab();
                 tab = tabSpecs.get(t.getPosition());
                 chainQuery = null;
                 endSelection();
