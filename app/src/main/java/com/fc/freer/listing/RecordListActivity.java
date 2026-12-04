@@ -556,14 +556,14 @@ public abstract class RecordListActivity<T> extends BaseCryptoActivity {
         for (BatchAction<T> action : batchActions()) {
             List<T> targets = new ArrayList<>();
             for (T row : chosen) if (action.applies == null || action.applies.test(row)) targets.add(row);
-            Button button = new Button(this, null, 0, R.style.ButtonStyle);
+            Button button = (Button) LayoutInflater.from(this).inflate(R.layout.item_batch_action, batchBar, false);
             button.setText(getString(action.label) + (targets.isEmpty() ? "" : " (" + targets.size() + ")"));
             button.setAllCaps(false);
             button.setEnabled(!targets.isEmpty());
             button.setAlpha(targets.isEmpty() ? 0.5f : 1f);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.setMargins(dp(4), 0, dp(4), 0);
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
+            lp.setMargins(dp(4), dp(4), dp(4), dp(4));
             button.setLayoutParams(lp);
             button.setOnClickListener(v -> action.run.accept(targets));
             batchBar.addView(button);

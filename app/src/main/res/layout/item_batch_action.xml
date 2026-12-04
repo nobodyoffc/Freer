@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One button on a list's selection bar (Delete, Recover, Hide…). Inflated, not built in code:
+     a Button built with new Button(ctx, null, 0, ButtonStyle) gets no background, and
+     ButtonStyle's light text then vanishes against the page. Compact: the bar is a thin strip. -->
+<Button xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/ButtonStyle"
+    android:layout_width="wrap_content"
+    android:layout_height="36dp"
+    android:insetTop="0dp"
+    android:insetBottom="0dp"
+    android:minWidth="0dp"
+    android:minHeight="0dp"
+    android:paddingStart="12dp"
+    android:paddingTop="0dp"
+    android:paddingEnd="12dp"
+    android:paddingBottom="0dp"
+    android:textSize="14sp" />
