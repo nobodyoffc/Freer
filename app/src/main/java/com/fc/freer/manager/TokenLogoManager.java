@@ -26,8 +26,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * A token's logo (FEIP20 {@code cover}): the FEIP24 Image the deploy names, shown only when
- * that Image was published by the token's deployer (FEIP20 Cover rule 3). A token can never
+ * A token's logo (FEIP20 {@code logo}): the FEIP24 Image the deploy names, shown only when
+ * that Image was published by the token's deployer (FEIP20 Logo rule 3). A token can never
  * be updated, so an Image someone else published would be a logo they control, or one borrowed
  * from another token.
  *
@@ -72,21 +72,21 @@ public final class TokenLogoManager {
         this.prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    /** FEIP20 Cover rule 3: only the deployer's own, undeleted Image is the logo. */
+    /** FEIP20 Logo rule 3: only the deployer's own, undeleted Image is the logo. */
     public static boolean showsLogo(Token token, Image image) {
-        return token != null && image != null && hasCover(token)
+        return token != null && image != null && hasLogo(token)
                 && token.getDeployer() != null && !token.getDeployer().isEmpty()
                 && token.getDeployer().equals(image.getPublisher())
                 && !Boolean.TRUE.equals(image.getDeleted());
     }
 
-    public static boolean hasCover(Token token) {
-        return token != null && token.getCover() != null && token.getCover().matches("[0-9a-f]{64}");
+    public static boolean hasLogo(Token token) {
+        return token != null && token.getLogo() != null && token.getLogo().matches("[0-9a-f]{64}");
     }
 
     /** The logo at about {@code sizePx}, or null, delivered to {@code callback} on the main thread. */
     public void load(Token token, int sizePx, Callback callback) {
-        if (!hasCover(token)) {
+        if (!hasLogo(token)) {
             callback.onLogo(null);
             return;
         }
@@ -192,7 +192,7 @@ public final class TokenLogoManager {
     }
 
     private Bitmap loadBlocking(Token token, int sizePx) {
-        Image image = imageRecord(token.getCover());
+        Image image = imageRecord(token.getLogo());
         if (!showsLogo(token, image)) return null;
         return pictureBlocking(image, sizePx, true);
     }

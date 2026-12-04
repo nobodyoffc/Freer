@@ -229,7 +229,7 @@ public class TokenCardContainer {
         if (logoView == null) return;
         logoView.setVisibility(GONE);
         logoView.setTag(R.id.token_logo, token.getId());
-        if (!TokenLogoManager.hasCover(token)) return;
+        if (!TokenLogoManager.hasLogo(token)) return;
         int sizePx = (int) (48 * context.getResources().getDisplayMetrics().density);
         TokenLogoManager.getInstance(context).load(token, sizePx, logo -> {
             if (logo == null || !token.getId().equals(logoView.getTag(R.id.token_logo))) return;

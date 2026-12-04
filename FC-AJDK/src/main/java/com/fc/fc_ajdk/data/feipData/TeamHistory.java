@@ -21,6 +21,7 @@ public class TeamHistory extends FcObject {
 	private String[] accounts;
 	private String consensusId;
 	private String desc;
+	private String logo;
 	private String transferee;
 	private String[] list;
 	private Integer rate;
@@ -149,5 +150,13 @@ public class TeamHistory extends FcObject {
 
 	public void setHome(Map<String, String> home) {
 		this.home = home;
+	}
+
+	public String getLogo() {
+		return logo;
+	}
+
+	public void setLogo(String logo) {
+		this.logo = logo;
 	}
 }

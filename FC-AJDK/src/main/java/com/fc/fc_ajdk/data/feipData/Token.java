@@ -30,7 +30,10 @@ public class Token extends FcObject {
 	private String maxAmtPerIssue;
 	private String minCddPerIssue;
 	private String maxIssuesPerAddr;
-	/** Record id of the FEIP24 Image shown as this token's logo; shown only if its publisher is the deployer (FEIP20 Cover). */
+	/** Record id of the FEIP24 Image shown as this token's logo; shown only if its publisher is the deployer (FEIP20 Logo). */
+	private String logo;
+	/** The name {@code logo} had until 2026-12-04, still on records indexed before then. */
+	@Deprecated
 	private String cover;
 	private Boolean closed;
 	
@@ -293,11 +296,12 @@ public class Token extends FcObject {
 		return languages != null ? languages.get(language) : null;
 	}
 
-	public String getCover() {
-		return cover;
+	/** The logo's Image id; falls back to {@code cover} on a record indexed before the rename. */
+	public String getLogo() {
+		return logo != null ? logo : cover;
 	}
 
-	public void setCover(String cover) {
-		this.cover = cover;
+	public void setLogo(String logo) {
+		this.logo = logo;
 	}
 }

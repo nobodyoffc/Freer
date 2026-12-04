@@ -554,7 +554,7 @@ public class TokensActivity extends RecordListActivity<TokensActivity.Row> {
             v.thumb.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
             v.thumb.setImageResource(R.drawable.ic_token);
         }
-        if (t != null && TokenLogoManager.hasCover(t)) {
+        if (t != null && TokenLogoManager.hasLogo(t)) {
             ImageView thumb = v.thumb;
             TokenLogoManager.getInstance(this).load(t, dp(56), logo -> {
                 if (logo == null || !tag.equals(thumb.getTag())) return;

@@ -15,6 +15,7 @@ public class Team extends FcObject {
 	private List<String> accounts;
 	private String consensusId;
 	private String desc;
+	private String logo;
 	private List<String> members;
 	private Long memberNum;
 	private List<String> exMembers;
@@ -219,5 +220,13 @@ public class Team extends FcObject {
 
 	public void setOnChain(Boolean onChain) {
 		this.onChain = onChain;
+	}
+
+	public String getLogo() {
+		return logo;
+	}
+
+	public void setLogo(String logo) {
+		this.logo = logo;
 	}
 }

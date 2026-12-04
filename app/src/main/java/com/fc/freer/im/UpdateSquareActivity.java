@@ -388,13 +388,22 @@ public class UpdateSquareActivity extends BaseCryptoActivity {
         }).start();
     }
 
+    /**
+     * FEIP19: an update replaces the square's whole record, so the edited DOCK is merged over the
+     * stored home; keys this screen does not edit would otherwise be removed on chain. An emptied
+     * DOCK box removes the DOCK.
+     */
     private Map<String, String> buildHomeMap() {
         String dock = getText(dockInput);
-        if (dock.isEmpty()) return null;
-
         Map<String, String> homeMap = new HashMap<>();
-        homeMap.put("DOCK@No1_NrC7", dock);
-        return homeMap;
+        Setting setting = SettingManager.getInstance().getCurrentSetting();
+        Square square = setting != null && setting.getImManager() != null && groupId != null
+                ? setting.getImManager().getSquare(groupId) : null;
+        if (square != null && square.getHome() != null) homeMap.putAll(square.getHome());
+        homeMap.remove("DOCK");
+        homeMap.remove("DOCK@No1_NrC7");
+        if (!dock.isEmpty()) homeMap.put("DOCK@No1_NrC7", dock);
+        return homeMap.isEmpty() ? null : homeMap;
     }
 
     private String getText(TextInputEditText input) {

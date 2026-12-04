@@ -512,9 +512,15 @@ public class UpdateTeamActivity extends BaseCryptoActivity {
             runOnUiThread(() -> waitingDialog.setHint(getString(R.string.publishing)));
 
             final String carvedConsensusId = finalConsensusId;
+            // FEIP18: an update replaces the team's whole record, so carry over every field this
+            // screen does not edit; anything omitted would be removed on chain.
             TeamOpData opData = TeamOpData.makeUpdate(teamId, name, carvedConsensusId,
-                    null, null, null, desc.isEmpty() ? null : desc);
+                    team != null ? team.getLocalNames() : null,
+                    team != null && team.getWaiters() != null ? team.getWaiters().toArray(new String[0]) : null,
+                    team != null && team.getAccounts() != null ? team.getAccounts().toArray(new String[0]) : null,
+                    desc.isEmpty() ? null : desc);
             opData.setHome(homeMap);
+            opData.setLogo(team != null ? team.getLogo() : null);
 
             Feip feip = Feip.fromName("Team");
             feip.setData(opData);

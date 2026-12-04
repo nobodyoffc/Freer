@@ -254,7 +254,7 @@ public class DetailFragment extends Fragment {
         // (only the deployer's own Image; see TokenLogoManager).
         boolean showLogo = !showAvatar
                 && currentEntity instanceof com.fc.fc_ajdk.data.feipData.Token
-                && com.fc.freer.manager.TokenLogoManager.hasCover((com.fc.fc_ajdk.data.feipData.Token) currentEntity);
+                && com.fc.freer.manager.TokenLogoManager.hasLogo((com.fc.fc_ajdk.data.feipData.Token) currentEntity);
 
         // Load the avatar if allowed
         if (showAvatar) {

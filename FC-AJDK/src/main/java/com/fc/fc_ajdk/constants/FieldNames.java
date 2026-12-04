@@ -282,6 +282,7 @@ public class FieldNames {
 
     public static final String MAX_ISSUES_PER_ADDR = "maxIssuesPerAddr";
     public static final String COVER = "cover";
+    public static final String LOGO = "logo";
 
     public static final String DECIMAL = "decimal";
 
