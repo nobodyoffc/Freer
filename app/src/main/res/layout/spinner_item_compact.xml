@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Closed-state label for small inline spinners (e.g. the search-field picker):
+     smaller text and no end padding, so it sits right against the drop-down triangle. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/text1"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:textSize="13sp"
+    android:textColor="?android:attr/textColorSecondary"
+    android:paddingStart="0dp"
+    android:paddingEnd="0dp"
+    android:paddingTop="4dp"
+    android:paddingBottom="4dp"
+    android:maxWidth="96dp"
+    android:ellipsize="end"
+    android:singleLine="true" />

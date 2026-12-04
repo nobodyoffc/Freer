@@ -310,7 +310,7 @@ public abstract class RecordListActivity<T> extends BaseCryptoActivity {
         List<String> labels = new ArrayList<>();
         labels.add(getString(R.string.work_search_all_fields));
         labels.addAll(searchFields());
-        ArrayAdapter<String> fieldAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, labels);
+        ArrayAdapter<String> fieldAdapter = new ArrayAdapter<>(this, R.layout.spinner_item_compact, labels);
         fieldAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         searchField.setAdapter(fieldAdapter);
         searchField.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
