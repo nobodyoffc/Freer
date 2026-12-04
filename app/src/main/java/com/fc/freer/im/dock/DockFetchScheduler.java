@@ -82,6 +82,8 @@ public class DockFetchScheduler {
     /** When each DOCK was last asked; 0 until it is. */
     private final Map<String, Long> lastFetchMs = new ConcurrentHashMap<>();
     private final Set<String> inFlight = ConcurrentHashMap.newKeySet();
+    /** Per DOCK in flight: whether the app was in front when that fetch began. */
+    private final Map<String, Boolean> startedInFront = new ConcurrentHashMap<>();
 
     private final Set<String> priorityDockUrls = ConcurrentHashMap.newKeySet();
 
@@ -150,6 +152,9 @@ public class DockFetchScheduler {
             scheduledTask = null;
         }
         priorityDockUrls.clear();
+        // A stopped scheduler is never started again: let its threads end.
+        scheduler.shutdown();
+        fetchExecutor.shutdown();
         TimberLogger.i(TAG, "Stopped");
     }
 
@@ -199,7 +204,11 @@ public class DockFetchScheduler {
      */
     public void fetchNow() {
         if (!running) return;
-        fetchExecutor.execute(this::doFetchAll);
+        try {
+            fetchExecutor.execute(this::doFetchAll);
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            // stopped meanwhile
+        }
     }
 
     public FetchLayer getCurrentLayer() {
@@ -331,6 +340,7 @@ public class DockFetchScheduler {
     private void fetch(String dockUrl, List<String> recipientIds) {
         if (!inFlight.add(dockUrl)) return;
         lastFetchMs.put(dockUrl, System.currentTimeMillis());
+        startedInFront.put(dockUrl, com.fc.freer.im.ImManager.isAppInFront());
         try {
             fetchExecutor.execute(() -> {
                 try {
@@ -469,7 +479,19 @@ public class DockFetchScheduler {
      * lets the login's chain syncs start.
      */
     private void fetchEnded(String dockUrl, boolean ok, String outcome) {
-        com.fc.freer.im.ConnectionStatus.dockResult(dockUrl, ok, ok ? null : outcome);
+        // A stopped scheduler's late answer is not this session's news. And behind, the
+        // system may cut the app off the network ("Operation not permitted"): that says
+        // nothing about the DOCK, so a failure then does not mark the tile; the check
+        // made on coming back to the front does. A fetch begun behind may only end in
+        // front, when a frozen process wakes and its timeouts fire at once.
+        // The system also keeps the app off the network for a moment after it comes
+        // back; a send it refuses (EPERM) is never the DOCK's doing.
+        boolean inFront = com.fc.freer.im.ImManager.isAppInFront()
+                && !Boolean.FALSE.equals(startedInFront.get(dockUrl))
+                && (outcome == null || !outcome.contains("Operation not permitted"));
+        if (running && (ok || inFront)) {
+            com.fc.freer.im.ConnectionStatus.dockResult(dockUrl, ok, ok ? null : outcome);
+        }
         boolean own = dockUrl.equals(getOwnDockUrl());
         StartupTrace.markOnce("dock:" + dockUrl, "first fetch of %s DOCK %s: %s%s",
                 own ? "my own" : "group", dockUrl, ok ? "" : "failed: ", outcome);

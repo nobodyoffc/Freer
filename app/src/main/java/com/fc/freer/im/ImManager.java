@@ -3358,6 +3358,10 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
     /** Whether an activity of this app is on screen; the application tells us. */
     private static volatile boolean appInFront = true;
 
+    public static boolean isAppInFront() {
+        return appInFront;
+    }
+
     /** The app came to the front or went behind: check the DOCKs at the matching pace. */
     public void setAppInFront(boolean inFront) {
         appInFront = inFront;

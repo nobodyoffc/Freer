@@ -1295,6 +1295,19 @@ public class HomeActivity extends AppCompatActivity {
         // Initialize ImManager (requires FudpNode + FapiClient from ApiCenter)
         FapiClient fapiClient = (FapiClient) ApiCenter.getInstance().getClient(Service.ServiceType.FAPI_No1_NrC7);
         ImManager previousIm = setting.getImManager();
+        // Reopening the vault loads a fresh Setting, so the last session's ImManager is
+        // only known to FidManager. Left running, its DOCK scheduler kept polling (at its
+        // last, foreground pace, even behind) and raced the new one on the same cursors.
+        ImManager orphanIm = FidManager.getInstance().getImManager();
+        if (orphanIm != null && orphanIm != previousIm) {
+            TimberLogger.i(TAG, "Stopping the previous session's ImManager");
+            try {
+                orphanIm.stop();
+            } catch (Exception e) {
+                TimberLogger.w(TAG, "Error stopping previous ImManager: %s", e.getMessage());
+            }
+            FidManager.getInstance().setImManager(null);
+        }
         ImManager imManager = setting.getOrCreateImManager(this, fapiClient);
         com.fc.freer.utils.StartupTrace.mark("IM manager ready");
         if (imManager == null || imManager == previousIm) {
