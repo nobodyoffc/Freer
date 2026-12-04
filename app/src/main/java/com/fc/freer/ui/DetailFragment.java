@@ -32,6 +32,10 @@ import com.fc.freer.home.RateFreerActivity;
 import com.fc.freer.utils.ToastUtils;
 import com.fc.freer.utils.SecurePrikeyManager;
 import com.fc.freer.manager.FidManager;
+import com.fc.freer.manager.ContactManager;
+import com.fc.freer.contact.CreateContactActivity;
+import com.fc.fc_ajdk.data.fcData.KeyInfo;
+import android.widget.ImageButton;
 import com.fc.freer.manager.HatManager;
 import com.fc.freer.data.DataSyncManager;
 import com.fc.fc_ajdk.data.fcData.Hat;
@@ -88,6 +92,7 @@ public class DetailFragment extends Fragment {
     // UI components
     private ImageView avatarView;
     private LinearLayout detailContainer;
+    private ImageButton btnContact;
 
     public static DetailFragment newInstance(FcEntity entity, Class<?> entityClass) {
         TimberLogger.d(TAG, "DetailFragment newInstance: Creating new fragment with entity ID = " + 
@@ -176,6 +181,9 @@ public class DetailFragment extends Fragment {
             TimberLogger.d(TAG, "DetailFragment onCreateView: avatar_view found");
         }
         
+        // Contact button: a Freer can be added to Contacts from here
+        btnContact = view.findViewById(R.id.btn_contact);  // set up in onResume
+
         // Setup Rate button
         View btnRate = view.findViewById(R.id.btn_rate);
         if (btnRate != null && currentEntity != null && currentEntityClass != null) {
@@ -1338,6 +1346,63 @@ public class DetailFragment extends Fragment {
             }
         }
         return currentEntityClass != null ? currentEntityClass.getSimpleName() : null;
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        // Back from the add page after Save or Carve: show it as a contact now
+        if (btnContact != null && currentEntity instanceof Freer) {
+            refreshContactButton((Freer) currentEntity);
+        }
+    }
+
+    /**
+     * "Add" when the Freer isn't a contact yet (opens the Contacts add page), the
+     * contact icon when it is (opens that contact). Hidden for the live FID.
+     */
+    private void refreshContactButton(Freer freer) {
+        ImageButton button = btnContact;
+        String fid = freer.getId();
+        if (button == null || fid == null) return;
+        KeyInfo live = FidManager.getInstance().getLiveKeyInfo();
+        if (live != null && fid.equals(live.getId())) {
+            button.setVisibility(View.GONE);
+            return;
+        }
+        new Thread(() -> {
+            Contact existing = null;
+            try {
+                ContactManager cm = ContactManager.getInstance();
+                if (cm != null) existing = cm.getContactByFid(fid);
+            } catch (Exception e) {
+                TimberLogger.e(TAG, "Contact lookup failed: %s", e.getMessage());
+            }
+            final Contact contact = existing;
+            android.app.Activity activity = getActivity();
+            if (activity == null) return;
+            activity.runOnUiThread(() -> {
+                if (!isAdded()) return;
+                if (contact != null) {
+                    button.setImageResource(R.drawable.ic_contact);
+                    button.setContentDescription(getString(R.string.open_contact));
+                    button.setOnClickListener(v -> {
+                        Intent intent = new Intent(requireContext(), DetailActivity.class);
+                        intent.putExtra(DetailActivity.EXTRA_ENTITY_JSON, contact.toJson());
+                        intent.putExtra(DetailActivity.EXTRA_ENTITY_CLASS, Contact.class.getName());
+                        startActivity(intent);
+                    });
+                } else {
+                    button.setImageResource(R.drawable.ic_person_add);
+                    button.setContentDescription(getString(R.string.add));
+                    // The Contacts add page: Save keeps it local, Carve puts it on chain
+                    button.setOnClickListener(v -> startActivity(
+                            new Intent(requireContext(), CreateContactActivity.class)
+                                    .putExtra(CreateContactActivity.EXTRA_FID, fid)));
+                }
+                button.setVisibility(View.VISIBLE);
+            });
+        }).start();
     }
 
     private boolean isRateableEntityType(Class<? extends FcEntity> entityClass) {

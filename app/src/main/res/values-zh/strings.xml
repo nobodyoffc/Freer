@@ -871,6 +871,7 @@
     <string name="see_statement">查看其声明</string>
     <string name="see_writings">查看其文章</string>
     <string name="contact_existed_title">联系人已存在</string>
+    <string name="open_contact">联系人</string>
     <string name="contact_already_exists_message">此ID的联系人已存在。是否要替换它？</string>
     <string name="enter_fid_or_cidt">输入CID或FID</string>
     <string name="failed_to_send_contact_on_chain">发送联系人上链失败：</string>

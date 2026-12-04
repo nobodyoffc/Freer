@@ -37,6 +37,13 @@
         android:layout_marginBottom="8dp">
 
         <ImageButton
+            android:id="@+id/btn_contact"
+            style="@style/ImageButtonStyle"
+            android:src="@drawable/ic_person_add"
+            android:contentDescription="@string/add"
+            android:visibility="gone" />
+
+        <ImageButton
             android:id="@+id/btn_rate"
             style="@style/ImageButtonStyle"
             android:src="@drawable/ic_good"

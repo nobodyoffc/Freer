@@ -861,6 +861,7 @@
     <string name="see_statement">See its statement</string>
     <string name="see_writings">See its writings</string>
     <string name="contact_existed_title">Contact Already Exists</string>
+    <string name="open_contact">Contact</string>
     <string name="contact_already_exists_message">A contact with this ID already exists. Do you want to replace it?</string>
     <string name="enter_fid_or_cidt">Input the CID or FID</string>
     <string name="failed_to_send_contact_on_chain">"Failed to send contact on-chain: "</string>
