@@ -2431,6 +2431,7 @@
     <string name="im_delete_for_me">仅在本机删除</string>
     <string name="im_forward">转发</string>
     <string name="im_select_messages">多选</string>
+    <string name="im_select_text">选择文字</string>
     <string name="im_forward_selected">转发 (%d)</string>
     <string name="im_forward_select_hint">点按消息以选择</string>
     <string name="im_forward_not_forwardable">这条消息无法转发</string>

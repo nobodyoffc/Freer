@@ -2513,6 +2513,7 @@
     <string name="im_delete_for_me">Delete on this device</string>
     <string name="im_forward">Forward</string>
     <string name="im_select_messages">Select</string>
+    <string name="im_select_text">Select text</string>
     <string name="im_forward_selected">Forward (%d)</string>
     <string name="im_forward_select_hint">Tap messages to select them</string>
     <string name="im_forward_not_forwardable">This message can\'t be forwarded</string>

@@ -2342,6 +2342,18 @@ public class ChatActivity extends BaseCryptoActivity
             copyItem.setVisibility(View.GONE);
         }
 
+        // Copy takes the whole message; this lets the user pick just part of the words.
+        TextView selectTextItem = menuView.findViewById(R.id.action_select_text);
+        if (canCopy && isText) {
+            selectTextItem.setVisibility(View.VISIBLE);
+            selectTextItem.setOnClickListener(v -> {
+                popup.dismiss();
+                showSelectableText(copyable);
+            });
+        } else {
+            selectTextItem.setVisibility(View.GONE);
+        }
+
         TextView forwardItem = menuView.findViewById(R.id.action_forward);
         TextView selectItem = menuView.findViewById(R.id.action_select);
         if (canForward(message)) {
@@ -2382,6 +2394,21 @@ public class ChatActivity extends BaseCryptoActivity
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         int yOff = -(anchorView.getHeight() + menuView.getMeasuredHeight());
         popup.showAsDropDown(anchorView, 0, yOff);
+    }
+
+    /** Shows a message's words where the system selection handles can pick any part of them. */
+    private void showSelectableText(String text) {
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextIsSelectable(true);
+        view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16);
+        int pad = Math.round(20 * getResources().getDisplayMetrics().density);
+        view.setPadding(pad, pad, pad, pad / 2);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.addView(view);
+        DialogUtils.show(new AlertDialog.Builder(this)
+                .setView(scroll)
+                .setPositiveButton(R.string.close, null));
     }
 
     // ── Forward ──────────────────────────────────────────────────────────
