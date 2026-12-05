@@ -37,6 +37,7 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.Toolbar;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.fc.fc_ajdk.constants.Constants;
@@ -113,6 +114,20 @@ public class ChatActivity extends BaseCryptoActivity
     private static final String DRAFT_KEY_PREFIX = "chat_draft_";
     
     private RecyclerView messagesRecyclerView;
+    private LinearLayoutManager messagesLayoutManager;
+    /** The line above the oldest message that was unread when this chat was opened. */
+    private NewMessagesDivider newMessagesDivider;
+    /** The "↓ N new" pill: incoming messages below what is on screen. */
+    private TextView newMessagesJump;
+    /** Incoming messages not yet scrolled into view, by id. */
+    private final Set<String> unseenIds = new HashSet<>();
+    /** The unread ran past the oldest loaded message: there may be more than counted. */
+    private boolean unseenOverflow;
+    /** The first load places the divider and scrolls to it; later reloads keep both as they are. */
+    private boolean newMessagesPlaced;
+    /** Moving to the divider: the bottom the list first lays out at does not count as seen. */
+    private boolean placingNewMessages;
+    private static final int MESSAGE_PAGE = 100;
     private EditText messageInput;
     /** The sent message the input is editing, or null when composing a new one. */
     private ImMessage editingMessage;
@@ -294,9 +309,23 @@ public class ChatActivity extends BaseCryptoActivity
         LinearLayoutManager layoutManager = new LinearLayoutManager(this);
         layoutManager.setStackFromEnd(true);
         messagesRecyclerView.setLayoutManager(layoutManager);
+        messagesLayoutManager = layoutManager;
         
         adapter = new MessageAdapter(messages, null, imType, this);
         messagesRecyclerView.setAdapter(adapter);
+        newMessagesDivider = new NewMessagesDivider(this, messages);
+        messagesRecyclerView.addItemDecoration(newMessagesDivider);
+        newMessagesJump = findViewById(R.id.new_messages_jump);
+        newMessagesJump.setOnClickListener(v -> {
+            scrollToBottom();
+            clearUnseen();
+        });
+        messagesRecyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrolled(@NonNull RecyclerView rv, int dx, int dy) {
+                markVisibleSeen();
+            }
+        });
         NobodyUi.observe(this, this::onNobodiesLearned);
         ContactLabel.observe(this, () -> {
             if (imType != ImType.P2P && adapter != null && !isFinishing()) adapter.notifyDataSetChanged();
@@ -1263,10 +1292,16 @@ public class ChatActivity extends BaseCryptoActivity
         if (imManager == null) return;
         
         messages.clear();
-        List<ImMessage> loaded = imManager.getMessages(imType, targetId, 100, null, null);
+        List<ImMessage> loaded = imManager.getMessages(imType, targetId, MESSAGE_PAGE, null, null);
         
         Collections.reverse(loaded);
         messages.addAll(loaded);
+        // Read before markConversationAsRead below clears the flags.
+        boolean placeNewMessages = !newMessagesPlaced;
+        if (placeNewMessages) {
+            newMessagesPlaced = true;
+            findNewMessages();
+        }
         adapter.setMentionCid(MentionCenter.myCid(liveFid));
         // The thread is open: our own @s of ourselves in it have been seen.
         MentionCenter.markSeen(messages, liveFid);
@@ -1274,10 +1309,108 @@ public class ChatActivity extends BaseCryptoActivity
         adapter.setAnnouncers(AnnouncementCenter.announcers(imManager, imType, targetId));
         adapter.notifyDataSetChanged();
         scrollToBottom();
+        if (placeNewMessages) scrollToNewMessages();
+        else unseenIds.clear();
+        refreshNewMessagesJump();
         refreshSymkeyAskBanner();
         refreshAnnouncementStrip();
 
         imManager.markConversationAsRead(imType, targetId);
+    }
+
+    // ── New messages ──────────────────────────────────────────────────
+
+    /**
+     * The unread incoming messages at the end of the thread, newest back to the first
+     * incoming one already read; our own replies between them do not end the run (as in
+     * ImManager.markConversationAsReadNow). The oldest of them gets the divider.
+     */
+    private void findNewMessages() {
+        String me = liveFid != null ? liveFid : myFid();
+        String oldest = null;
+        boolean reachedStart = true;
+        for (int i = messages.size() - 1; i >= 0; i--) {
+            ImMessage m = messages.get(i);
+            if (me != null && m.isOutgoing(me)) continue;
+            if (m.getUnread() == null || !m.getUnread()) {
+                reachedStart = false;
+                break;
+            }
+            if (m.getId() == null) continue;
+            oldest = m.getId();
+            unseenIds.add(m.getId());
+        }
+        unseenOverflow = oldest != null && reachedStart && messages.size() >= MESSAGE_PAGE;
+        newMessagesDivider.setAnchorId(oldest);
+    }
+
+    /**
+     * Put the divider at the top of the screen. When everything after it fits, the list
+     * cannot scroll that far and stays at the bottom with the divider in view.
+     */
+    private void scrollToNewMessages() {
+        if (newMessagesDivider.anchorPosition() < 0) return;
+        placingNewMessages = true;
+        // Each post runs after the layout the step before it asked for.
+        messagesRecyclerView.post(() -> {
+            int now = newMessagesDivider.anchorPosition();
+            if (isFinishing() || isDestroyed() || now < 0) {
+                placingNewMessages = false;
+                return;
+            }
+            messagesLayoutManager.scrollToPosition(now);
+            messagesRecyclerView.post(() -> {
+                placingNewMessages = false;
+                if (isFinishing() || isDestroyed()) return;
+                View row = messagesLayoutManager.findViewByPosition(newMessagesDivider.anchorPosition());
+                if (row != null) {
+                    int dy = messagesLayoutManager.getDecoratedTop(row) - messagesRecyclerView.getPaddingTop();
+                    if (dy > 0) messagesRecyclerView.scrollBy(0, dy);
+                }
+                markVisibleSeen();
+            });
+        });
+    }
+
+    private boolean isAtBottom() {
+        if (messages.isEmpty() || messagesLayoutManager == null) return true;
+        return messagesLayoutManager.findLastVisibleItemPosition() >= messages.size() - 1;
+    }
+
+    /** Whatever is on screen now has been seen. */
+    private void markVisibleSeen() {
+        if (placingNewMessages || unseenIds.isEmpty() || messagesLayoutManager == null) return;
+        if (isAtBottom()) {
+            clearUnseen();
+            return;
+        }
+        int first = messagesLayoutManager.findFirstVisibleItemPosition();
+        int last = messagesLayoutManager.findLastVisibleItemPosition();
+        if (first < 0 || last < 0) return;
+        boolean changed = false;
+        for (int i = first; i <= last && i < messages.size(); i++) {
+            String id = messages.get(i).getId();
+            if (id != null && unseenIds.remove(id)) changed = true;
+        }
+        if (changed) refreshNewMessagesJump();
+    }
+
+    private void clearUnseen() {
+        unseenIds.clear();
+        unseenOverflow = false;
+        refreshNewMessagesJump();
+    }
+
+    private void refreshNewMessagesJump() {
+        if (newMessagesJump == null) return;
+        int n = unseenIds.size();
+        if (n == 0) {
+            newMessagesJump.setVisibility(View.GONE);
+            return;
+        }
+        newMessagesJump.setText(getString(unseenOverflow
+                ? R.string.chat_new_messages_jump_many : R.string.chat_new_messages_jump, n));
+        newMessagesJump.setVisibility(View.VISIBLE);
     }
     
     private boolean isSymkeyRequired() {
@@ -1764,9 +1897,16 @@ public class ChatActivity extends BaseCryptoActivity
                     }
                 }
                 
+                // Reading further up: leave the place, and count it on the pill instead.
+                boolean follow = !placingNewMessages && isAtBottom();
                 messages.add(message);
                 adapter.notifyItemInserted(messages.size() - 1);
-                scrollToBottom();
+                if (follow) {
+                    scrollToBottom();
+                } else if (message.getId() != null) {
+                    unseenIds.add(message.getId());
+                    refreshNewMessagesJump();
+                }
                 resolveSpeakerNobodies(Collections.singletonList(message));
                 
                 if (imManager != null) {

@@ -3366,4 +3366,7 @@
     <string name="resolving_cid">正在查询CID…</string>
     <string name="cid_resolved">%1$s → %2$s</string>
     <string name="old_cid_warning">%1$s 是曾用CID。其主人 %2$s 现在使用 %3$s。请核对FID后再点一次。</string>
+    <string name="chat_new_messages_divider">以下为新消息</string>
+    <string name="chat_new_messages_jump">↓ %d 条新消息</string>
+    <string name="chat_new_messages_jump_many">↓ %d+ 条新消息</string>
 </resources>

@@ -3418,4 +3418,7 @@
     <string name="resolving_cid">Looking up the CID…</string>
     <string name="cid_resolved">%1$s → %2$s</string>
     <string name="old_cid_warning">%1$s is an old CID. Its owner %2$s now uses %3$s. Check the FID, then tap again.</string>
+    <string name="chat_new_messages_divider">New messages</string>
+    <string name="chat_new_messages_jump">↓ %d new</string>
+    <string name="chat_new_messages_jump_many">↓ %d+ new</string>
 </resources>

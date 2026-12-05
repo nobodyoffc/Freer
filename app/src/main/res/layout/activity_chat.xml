@@ -159,7 +159,7 @@
     </LinearLayout>
 
     <!-- Messages container -->
-    <LinearLayout
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
@@ -168,7 +168,6 @@
         android:layout_marginTop="2dp"
 
         android:padding="4dp"
-        android:orientation="vertical"
         android:background="@drawable/container_outline">
 
         <androidx.recyclerview.widget.RecyclerView
@@ -179,7 +178,25 @@
             android:paddingTop="8dp"
             android:paddingBottom="8dp" />
 
-    </LinearLayout>
+        <!-- New messages below what is on screen: a tap goes to the newest.
+             Shown and counted by ChatActivity. -->
+        <TextView
+            android:id="@+id/new_messages_jump"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end"
+            android:layout_margin="8dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:background="@drawable/bg_new_messages_jump"
+            android:elevation="2dp"
+            android:textColor="@android:color/white"
+            android:textSize="13sp"
+            android:visibility="gone" />
+
+    </FrameLayout>
 
     <!-- Chat type notification -->
     <TextView
