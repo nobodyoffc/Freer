@@ -15,6 +15,8 @@ import com.fc.fc_ajdk.fapi.client.FapiClient;
 import com.fc.fc_ajdk.utils.TimberLogger;
 import com.fc.freer.R;
 import com.fc.freer.manager.CidFidManager;
+import com.fc.freer.manager.ContactManager;
+import com.fc.fc_ajdk.data.feipData.Contact;
 import com.fc.freer.utils.ApiCenter;
 
 import java.util.List;
@@ -25,7 +27,8 @@ import java.util.List;
  * A CID is {@code name_suffix}, the suffix being the end of its owner's FID. It is
  * looked up on chain among every FID's used CIDs, so an old CID still finds its
  * owner; {@link Result#isOldCid()} tells the caller to warn. The found FID must end
- * with the suffix, or it is refused.
+ * with the suffix, or it is refused. Contacts and {@link CidFidManager} are asked
+ * before the chain.
  */
 public final class RecipientResolver {
     private static final String TAG = "RecipientResolver";
@@ -107,26 +110,46 @@ public final class RecipientResolver {
         }).start();
     }
 
-    /** Runs off the UI thread. Null when no FID owns {@code cid}. */
+    /**
+     * Runs off the UI thread. Null when no FID owns {@code cid}. Contacts and the
+     * CID cache answer when they know the CID is still its owner's current one;
+     * otherwise the chain does, and when the chain can't be reached a known owner
+     * still answers, as a CID never changes hands.
+     */
     @Nullable
     private static Result lookUp(@NonNull String cid) {
         String suffix = cid.substring(cid.lastIndexOf('_') + 1);
         CidFidManager cache = CidFidManager.getInstance();
 
-        // A cached mapping that is still the FID's current CID needs no network
-        String cachedFid = cache == null ? null : cache.getFidByCid(cid);
-        if (cachedFid != null && cachedFid.endsWith(suffix) && KeyTools.isGoodFid(cachedFid)
-                && cid.equals(cache.getCidByFid(cachedFid))) {
-            return new Result(cachedFid, cid, cid);
+        String knownFid = null;
+        String knownCurrent = null;
+        ContactManager contacts = ContactManager.getInstance();
+        Contact contact = contacts == null ? null : contacts.getContactByCid(cid);
+        if (contact != null && owns(contact.getFid(), suffix)) {
+            knownFid = contact.getFid();
+            knownCurrent = contact.getCid();
+        } else if (cache != null) {
+            String cachedFid = cache.getFidByCid(cid);
+            if (owns(cachedFid, suffix)) {
+                knownFid = cachedFid;
+                knownCurrent = cache.getCidByFid(cachedFid);
+            }
+        }
+        if (knownFid != null && cid.equals(knownCurrent)) {
+            return new Result(knownFid, cid, cid);
         }
 
         FapiClient fapiClient = (FapiClient) ApiCenter.getInstance().getClient(Service.ServiceType.FAPI_No1_NrC7);
         List<Freer> freers = null;
         if (fapiClient != null) {
-            Fcdsl fcdsl = new Fcdsl();
-            fcdsl.setEntity(IndicesNames.FREER);
-            fcdsl.addNewFilter().addNewTerms().addNewFields(FieldNames.USED_CIDS).addNewValues(cid);
-            freers = fapiClient.freerSearch(fcdsl);
+            try {
+                Fcdsl fcdsl = new Fcdsl();
+                fcdsl.setEntity(IndicesNames.FREER);
+                fcdsl.addNewFilter().addNewTerms().addNewFields(FieldNames.USED_CIDS).addNewValues(cid);
+                freers = fapiClient.freerSearch(fcdsl);
+            } catch (Exception e) {
+                TimberLogger.w(TAG, "CID lookup on chain failed: %s", e.getMessage());
+            }
         }
 
         if (freers != null) {
@@ -135,23 +158,26 @@ public final class RecipientResolver {
                 String fid = freer.getId();
                 boolean used = freer.getUsedCids() != null && freer.getUsedCids().contains(cid);
                 if (!used && !cid.equals(freer.getCid())) continue;
-                if (!fid.endsWith(suffix) || !KeyTools.isGoodFid(fid)) {
+                if (!owns(fid, suffix)) {
                     TimberLogger.w(TAG, "CID %s found on %s, whose FID does not end with its suffix", cid, fid);
                     continue;
                 }
                 String currentCid = freer.getCid();
-                if (cache != null && currentCid != null && !currentCid.isEmpty()) {
-                    cache.add(fid, currentCid);
+                if (cache != null) {
+                    if (currentCid != null && !currentCid.isEmpty()) cache.add(fid, currentCid);
+                    cache.addUsedCids(fid, freer.getUsedCids());
                 }
                 return new Result(fid, cid, currentCid);
             }
             return null;
         }
 
-        // Chain not reachable: a cached owner is still the owner, as a CID is never reused
-        if (cachedFid != null && cachedFid.endsWith(suffix) && KeyTools.isGoodFid(cachedFid)) {
-            return new Result(cachedFid, cid, cache.getCidByFid(cachedFid));
-        }
+        if (knownFid != null) return new Result(knownFid, cid, knownCurrent);
         throw new IllegalStateException("FAPI unavailable");
+    }
+
+    /** A good FID ending with the CID's suffix. */
+    private static boolean owns(@Nullable String fid, @NonNull String suffix) {
+        return fid != null && fid.endsWith(suffix) && KeyTools.isGoodFid(fid);
     }
 }

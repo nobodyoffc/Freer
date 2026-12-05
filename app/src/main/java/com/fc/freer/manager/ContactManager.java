@@ -515,6 +515,28 @@ public class ContactManager extends FcManager<Contact> {
     }
 
     /**
+     * The active contact whose current or used CIDs include {@code cid}, or null.
+     */
+    public Contact getContactByCid(String cid) {
+        if (cid == null || cid.isEmpty()) return null;
+        try {
+            Map<String, Contact> all = entityDB == null ? null : entityDB.getAll();
+            if (all == null) return null;
+            for (Contact contact : all.values()) {
+                if (contact == null || contact.getFid() == null) continue;
+                if (Boolean.FALSE.equals(contact.getActive())) continue;
+                if (cid.equals(contact.getCid())
+                        || (contact.getUsedCids() != null && contact.getUsedCids().contains(cid))) {
+                    return contact;
+                }
+            }
+        } catch (Exception e) {
+            TimberLogger.w(TAG, "Failed to search contacts by CID: %s", e.getMessage());
+        }
+        return null;
+    }
+
+    /**
      * Gets a Contact object by FID.
      *
      * @param fid The FID of the contact to find

@@ -7,6 +7,7 @@ import com.fc.fc_ajdk.db.MMKVDB;
 import com.fc.fc_ajdk.db.LocalDB;
 import com.fc.fc_ajdk.utils.TimberLogger;
 
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -159,6 +160,30 @@ public class CidFidManager {
             fid, cid, fidToCidCache.size(), cidToFidCache.size());
     }
     
+    /**
+     * Remember the owner of CIDs a FID has used, old ones included, without
+     * touching its current CID. A CID never changes hands, so the owner stays true.
+     */
+    public synchronized void addUsedCids(String fid, List<String> cids) {
+        if (fid == null || fid.isEmpty() || cids == null) return;
+        Map<String, String> learned = new HashMap<>();
+        for (String cid : cids) {
+            if (cid == null || cid.isEmpty() || fid.equals(cidToFidCache.get(cid))) continue;
+            cidToFidCache.put(cid, fid);
+            learned.put(cid, fid);
+        }
+        if (learned.isEmpty()) return;
+        new Thread(() -> {
+            try {
+                for (Map.Entry<String, String> e : learned.entrySet()) {
+                    mappingDB.putInMap(CID_TO_FID_MAP, e.getKey(), e.getValue());
+                }
+            } catch (Exception e) {
+                TimberLogger.w(TAG, "Failed to persist used CIDs of %s: %s", fid, e.getMessage());
+            }
+        }).start();
+    }
+
     /**
      * Add multiple CID-FID mappings
      * 
