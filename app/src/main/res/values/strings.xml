@@ -3080,6 +3080,8 @@
     <string name="call_channel_available">Available for calls</string>
     <string name="call_available_title">Available for calls</string>
     <string name="call_available_text">Freer can ring while in the background.</string>
+    <string name="call_notifications_off">Notifications are off for Freer, so a call cannot ring while Freer is in the background.</string>
+    <string name="call_open_notification_settings">Open settings</string>
     <string name="call_direct_rtt">Direct · %1$d ms</string>
     <string name="call_relayed_via_rtt">Relayed via %1$s · %2$d ms</string>
     <string name="call_unverified">Audio claimed to be from %1$s could not be verified, and has been silenced.</string>

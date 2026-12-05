@@ -2998,6 +2998,8 @@
     <string name="call_channel_available">随时可接听</string>
     <string name="call_available_title">随时可接听</string>
     <string name="call_available_text">Freer 在后台时也能响铃。</string>
+    <string name="call_notifications_off">Freer 的通知已关闭，Freer 在后台时来电无法响铃。</string>
+    <string name="call_open_notification_settings">打开设置</string>
     <string name="call_direct_rtt">直连 · %1$d 毫秒</string>
     <string name="call_relayed_via_rtt">经 %1$s 中继 · %2$d 毫秒</string>
     <string name="call_unverified">声称来自 %1$s 的声音无法验证，已被静音。</string>

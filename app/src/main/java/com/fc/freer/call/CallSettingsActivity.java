@@ -22,6 +22,18 @@ import com.fc.freer.utils.ToolbarUtils;
 /** Call settings (VOICE_SPEC §10): Available for calls, Message checking, Always relay, and in debug builds a test relay. */
 public class CallSettingsActivity extends AppCompatActivity {
 
+    /**
+     * Without notifications Android drops the incoming-call notification and the
+     * full-screen call screen it carries, so a call in the background cannot ring.
+     * The battery question follows this one, so the two prompts do not overlap.
+     */
+    private final androidx.activity.result.ActivityResultLauncher<String> notificationPermission =
+            registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+                    granted -> {
+                        if (!granted) explainNotificationsOff();
+                        else askToIgnoreBatteryOptimisation();
+                    });
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -33,8 +45,10 @@ public class CallSettingsActivity extends AppCompatActivity {
         available.setChecked(calls.availableForCalls());
         available.setOnCheckedChangeListener((b, on) -> {
             calls.setAvailableForCalls(on);
-            if (on) askToIgnoreBatteryOptimisation();
+            if (on) askForNotificationsThenBattery();
         });
+        // Turned on before this check existed, or allowed and later revoked.
+        if (calls.availableForCalls() && !notificationsAllowed()) askForNotificationsThenBattery();
 
         // How often the DOCKs are checked, and so how soon calls, meetings and messages arrive (§6.3).
         RadioGroup checking = findViewById(R.id.rgDockChecking);
@@ -75,6 +89,42 @@ public class CallSettingsActivity extends AppCompatActivity {
                 calls.setRelayOverride(s.toString());
             }
         });
+    }
+
+    private boolean notificationsAllowed() {
+        if (android.os.Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) return false;
+        return androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled();
+    }
+
+    private void askForNotificationsThenBattery() {
+        if (notificationsAllowed()) {
+            askToIgnoreBatteryOptimisation();
+        } else if (android.os.Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS);
+        } else {
+            explainNotificationsOff(); // switched off in system settings: only there can it come back
+        }
+    }
+
+    /** Denied, or denied for good: say what it costs and offer the system page. */
+    private void explainNotificationsOff() {
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setMessage(R.string.call_notifications_off)
+                .setPositiveButton(R.string.call_open_notification_settings, (d, w) -> {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+                    } catch (RuntimeException e) {
+                        startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.parse("package:" + getPackageName())));
+                    }
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
     }
 
     /** Doze would otherwise stop the keepalive that lets a call reach this phone (§6.3). */
