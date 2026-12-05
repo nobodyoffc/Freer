@@ -3411,4 +3411,11 @@
     <string name="file_empty_both">No file is both on this phone and on DISK.</string>
     <string name="file_empty_disk">No file is only on DISK.</string>
     <string name="construct_empty_following">Nothing new from the people you follow. Turn on “See its writings” for a contact and their apps, services, protocols and code appear here: new and changed ones unread, at the top.</string>
+    <string name="fid_or_cid">FID or CID</string>
+    <string name="payee_fid_or_cid">Payee FID or CID</string>
+    <string name="invalid_fid_or_cid">Invalid FID or CID</string>
+    <string name="cid_not_found">No FID owns the CID %1$s</string>
+    <string name="resolving_cid">Looking up the CID…</string>
+    <string name="cid_resolved">%1$s → %2$s</string>
+    <string name="old_cid_warning">%1$s is an old CID. Its owner %2$s now uses %3$s. Check the FID, then tap again.</string>
 </resources>

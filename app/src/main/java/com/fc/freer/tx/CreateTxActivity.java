@@ -270,7 +270,7 @@ public class CreateTxActivity extends BaseCryptoActivity {
 
         // Initialize output input fields
         outputFidInput = outputInputContainer.findViewById(R.id.outputFidInput).findViewById(R.id.keyInput);
-        outputFidInput.setHint(R.string.fid);
+        outputFidInput.setHint(R.string.fid_or_cid);
         outputAmountInput = outputInputContainer.findViewById(R.id.outputAmountInput).findViewById(R.id.textInput);
         outputAmountInput.setHint(R.string.amount);
         outputRestText = findViewById(R.id.outputRestText);
@@ -653,7 +653,7 @@ public class CreateTxActivity extends BaseCryptoActivity {
         }
         String fid = outputFidInput.getText().toString().trim();
         if (!KeyTools.isGoodFid(fid)) {
-            ToastUtils.makeText(this, R.string.invalid_fid);
+            resolveCidOutput(fid, then);
             return;
         }
 
@@ -1228,6 +1228,40 @@ public class CreateTxActivity extends BaseCryptoActivity {
         shownRest = totalInput - shownTotalOutput - shownFee;
         long changeFee = TxHandler.getChangeFee(rawTxInfo.getSender());
         if (shownRest == -changeFee) shownRest = 0;
+    }
+
+    /**
+     * The FID box holds a CID: put its owner's FID there, then add the output. An old
+     * CID stops after the swap with a warning, so the user checks the FID and adds again.
+     */
+    private void resolveCidOutput(String input, Runnable then) {
+        if (!RecipientResolver.looksLikeCid(input)) {
+            ToastUtils.makeText(this, R.string.invalid_fid_or_cid);
+            return;
+        }
+        dismissWaitingDialog();
+        waitingDialog = new WaitingDialog(this, getString(R.string.resolving_cid));
+        waitingDialog.show();
+        RecipientResolver.resolve(this, input, new RecipientResolver.Callback() {
+            @Override
+            public void onResolved(RecipientResolver.Result result) {
+                dismissWaitingDialog();
+                outputFidInput.setText(result.fid);
+                if (result.isOldCid()) {
+                    ToastUtils.showWarning(CreateTxActivity.this, getString(R.string.old_cid_warning,
+                            result.cid, result.fid, result.currentCid));
+                    return;
+                }
+                ToastUtils.makeText(CreateTxActivity.this, getString(R.string.cid_resolved, result.cid, result.fid));
+                addFilledOutput(then);
+            }
+
+            @Override
+            public void onFailed(String message) {
+                dismissWaitingDialog();
+                ToastUtils.makeText(CreateTxActivity.this, message);
+            }
+        });
     }
 
     /**

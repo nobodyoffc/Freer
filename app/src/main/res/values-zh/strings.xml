@@ -3359,4 +3359,11 @@
     <string name="file_empty_both">没有同时在本机和DISK上的文件。</string>
     <string name="file_empty_disk">没有只在DISK上的文件。</string>
     <string name="construct_empty_following">关注的人还没有新动态。为联系人打开“查看其文章”，他们的应用、服务、协议和代码就会出现在这里：新的和变动的标为未读，排在最前。</string>
+    <string name="fid_or_cid">FID或CID</string>
+    <string name="payee_fid_or_cid">收款人FID或CID</string>
+    <string name="invalid_fid_or_cid">无效的FID或CID</string>
+    <string name="cid_not_found">没有FID拥有CID %1$s</string>
+    <string name="resolving_cid">正在查询CID…</string>
+    <string name="cid_resolved">%1$s → %2$s</string>
+    <string name="old_cid_warning">%1$s 是曾用CID。其主人 %2$s 现在使用 %3$s。请核对FID后再点一次。</string>
 </resources>

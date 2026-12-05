@@ -28,7 +28,9 @@ import com.fc.freer.manager.CashManager;
 import com.fc.freer.manager.FidManager;
 import com.fc.fc_ajdk.fapi.client.FapiClient;
 import com.fc.fc_ajdk.core.fch.TxHandler;
+import com.fc.freer.tx.RecipientResolver;
 import com.fc.freer.tx.TxSender;
+import com.fc.freer.ui.WaitingDialog;
 import com.fc.freer.utils.ApiCenter;
 import com.fc.freer.utils.ToastUtils;
 import com.fc.freer.utils.ChooseMode;
@@ -54,6 +56,7 @@ public class PayActivity extends BaseCryptoActivity {
     private ImageButton scanQrButton;
     private ImageButton payButton;
     private KeyInfo liveKeyInfo;
+    private WaitingDialog waitingDialog;
 
     private ActivityResultLauncher<Intent> chooseContactLauncher;
     private ActivityResultLauncher<Intent> scanQrLauncher;
@@ -116,7 +119,7 @@ public class PayActivity extends BaseCryptoActivity {
         // Initialize input fields
         View recipientContainer = findViewById(R.id.recipientInputContainer);
         recipientInput = recipientContainer.findViewById(R.id.keyInput);
-        recipientInput.setHint(getString(R.string.payee));
+        recipientInput.setHint(getString(R.string.payee_fid_or_cid));
         com.fc.freer.contact.ContactLabel.watch(recipientInput, findViewById(R.id.recipientContactLabel));
 
         amountInput = findViewById(R.id.amountInput);
@@ -474,6 +477,49 @@ public class PayActivity extends BaseCryptoActivity {
             return;
         }
 
+        // The payee may be typed as a CID; pay its FID, shown in the field first
+        final double payAmount = amount;
+        boolean isCid = !KeyTools.isGoodFid(recipient);
+        if (isCid) showWaitingDialog();
+        RecipientResolver.resolve(this, recipient, new RecipientResolver.Callback() {
+            @Override
+            public void onResolved(RecipientResolver.Result result) {
+                dismissWaitingDialog();
+                if (result.cid != null) {
+                    recipientInput.setText(result.fid);
+                    if (result.isOldCid()) {
+                        // Stop here: the user checks the FID and taps Pay again
+                        ToastUtils.showWarning(PayActivity.this, getString(R.string.old_cid_warning,
+                                result.cid, result.fid, result.currentCid));
+                        return;
+                    }
+                    ToastUtils.makeText(PayActivity.this, getString(R.string.cid_resolved, result.cid, result.fid));
+                }
+                sendPayment(result.fid, payAmount);
+            }
+
+            @Override
+            public void onFailed(String message) {
+                dismissWaitingDialog();
+                ToastUtils.showError(PayActivity.this, message);
+            }
+        });
+    }
+
+    private void showWaitingDialog() {
+        dismissWaitingDialog();
+        waitingDialog = new WaitingDialog(this, getString(R.string.resolving_cid));
+        waitingDialog.show();
+    }
+
+    private void dismissWaitingDialog() {
+        if (waitingDialog != null && waitingDialog.isShowing()) {
+            waitingDialog.dismiss();
+        }
+        waitingDialog = null;
+    }
+
+    private void sendPayment(String recipient, double amount) {
         // Create Cash list
         List<Cash> cashList = new ArrayList<>();
         cashList.add(new Cash(recipient, amount));
@@ -549,6 +595,7 @@ public class PayActivity extends BaseCryptoActivity {
 
     @Override
     protected void onDestroy() {
+        dismissWaitingDialog();
         super.onDestroy();
         liveKeyInfo = null;
     }
