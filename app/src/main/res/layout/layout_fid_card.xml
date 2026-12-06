@@ -102,6 +102,7 @@
                     android:orientation="vertical"
                     android:gravity="top"
                     >
+                    <!-- Refresh and QR: hidden unless the screen gives them a job (Home, Receive) -->
                     <ImageView
                         android:id="@+id/fidRefreshIcon"
                         android:layout_width="24dp"
@@ -113,7 +114,8 @@
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:clickable="true"
                         android:focusable="true"
-                        android:contentDescription="@string/refresh" />
+                        android:contentDescription="@string/refresh"
+                        android:visibility="gone" />
                     <ImageView
                         android:id="@+id/fidQrIcon"
                         android:layout_width="24dp"
@@ -124,7 +126,8 @@
                         app:tint="@color/hint"
                         android:clickable="true"
                         android:focusable="true"
-                        android:contentDescription="@string/show_qr_code" />
+                        android:contentDescription="@string/show_qr_code"
+                        android:visibility="gone" />
                     <!-- Multisig Icon (shown when fid != mainFid) -->
                     <ImageView
                         android:id="@+id/multisigIcon"

@@ -987,6 +987,7 @@ public class HomeActivity extends AppCompatActivity {
             // Click refresh icon to manually refresh the live FID info from the API
             ImageView refreshIconView = findViewById(R.id.fidRefreshIcon);
             if (refreshIconView != null) {
+                refreshIconView.setVisibility(View.VISIBLE);
                 refreshIconView.setOnClickListener(v -> {
                     FidManager fidManager = FidManager.getInstance();
                     String liveFid = fidManager != null ? fidManager.getLiveFid() : null;

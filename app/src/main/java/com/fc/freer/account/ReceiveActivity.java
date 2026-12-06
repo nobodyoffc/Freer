@@ -172,6 +172,7 @@ public class ReceiveActivity extends BaseCryptoActivity {
         // Same as the home card: the refresh icon re-reads the live FID's info from the API
         ImageView refreshIconView = liveFidCard.findViewById(R.id.fidRefreshIcon);
         if (refreshIconView != null) {
+            refreshIconView.setVisibility(View.VISIBLE);
             refreshIconView.setOnClickListener(v -> FidManager.getInstance().refreshLiveFidCidInfoAsync(this, success -> {
                 if (isFinishing() || isDestroyed()) return;
                 if (success) {
