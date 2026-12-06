@@ -110,6 +110,44 @@ public abstract class BaseCryptoActivity extends AppCompatActivity {
 
         // Setup back button (if present in layout)
         setupBackButton();
+
+        setupResultCollapseOnKeyboard();
+    }
+
+    /**
+     * On pages that split the screen by weight between a result box (R.id.resultView) and inputs,
+     * the keyboard (adjustResize) squeezes every box. While the keyboard is open and the user is
+     * typing outside the result box, hide the result box so the input gets its room; restore it
+     * when the keyboard closes. Only a result box that was visible is hidden, and only one hidden
+     * here is restored, so pages that show the result box themselves keep control of it.
+     */
+    private void setupResultCollapseOnKeyboard() {
+        View result = findViewById(R.id.resultView);
+        if (result == null) return;
+        ViewGroup.LayoutParams lp = result.getLayoutParams();
+        if (!(lp instanceof LinearLayout.LayoutParams) || ((LinearLayout.LayoutParams) lp).weight <= 0) return;
+        View root = getWindow().getDecorView();
+        boolean[] hiddenByIme = {false};
+        root.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+            androidx.core.view.WindowInsetsCompat insets = androidx.core.view.ViewCompat.getRootWindowInsets(root);
+            boolean imeVisible = insets != null && insets.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime());
+            View focus = getCurrentFocus();
+            boolean typingElsewhere = imeVisible && focus != null && !isInside(focus, result);
+            if (typingElsewhere && !hiddenByIme[0] && result.getVisibility() == View.VISIBLE) {
+                hiddenByIme[0] = true;
+                result.setVisibility(View.GONE);
+            } else if (!typingElsewhere && hiddenByIme[0]) {
+                hiddenByIme[0] = false;
+                result.setVisibility(View.VISIBLE);
+            }
+        });
+    }
+
+    private static boolean isInside(View v, View ancestor) {
+        for (Object p = v; p instanceof View; p = ((View) p).getParent()) {
+            if (p == ancestor) return true;
+        }
+        return false;
     }
 
     /**

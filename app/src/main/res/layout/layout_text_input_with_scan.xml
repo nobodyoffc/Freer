@@ -11,7 +11,7 @@
         app:boxBackgroundColor="@color/input_field_background"
         style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
 
-        <com.google.android.material.textfield.TextInputEditText
+        <com.fc.freer.ui.IconAwareEditText
             android:id="@+id/textInput"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
