@@ -1954,7 +1954,6 @@
 
     <string name="new_chat">New Chat</string>
     <string name="enter_fid_or_cid_to_chat">Enter FID or CID to search</string>
-    <string name="choose_from_contacts">Choose from Contacts</string>
     <string name="please_select_a_fid">Please select a FID first</string>
     <string name="failed">Failed</string>
     <string name="no_conversations">No conversations yet</string>

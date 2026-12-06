@@ -1883,7 +1883,6 @@
     <string name="attach">附件</string>
     <string name="new_chat">新建聊天</string>
     <string name="enter_fid_or_cid_to_chat">输入FID或CID搜索对方</string>
-    <string name="choose_from_contacts">从联系人中选择</string>
     <string name="please_select_a_fid">请先选择一个FID</string>
 
     <string name="failed">失败</string>
