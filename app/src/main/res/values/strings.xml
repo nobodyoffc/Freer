@@ -3076,7 +3076,11 @@
     <string name="server_setup_balance_failed">Couldn\'t read the balance. Tap to retry</string>
     <string name="server_setup_current">Current</string>
     <string name="server_setup_price">%1$s FCH/KB</string>
-    <string name="server_setup_intro">Changes for this device apply at once. Changes on chain take effect after you publish them.</string>
+    <string name="server_setup_intro">Changes for this device apply at once. Changes on chain take effect after you save them to chain.</string>
+    <string name="server_setup_save_to_chain">Save to chain</string>
+    <string name="server_setup_no_changes">No changes to the on-chain servers</string>
+    <string name="server_setup_will_update">Will update: %1$s · small fee</string>
+    <string name="server_setup_list_sep">", "</string>
     <string name="server_setup_price_in_out">In %1$s / Out %2$s FCH/KB</string>
     <string name="server_setup_top_up">Top up</string>
     <string name="server_setup_top_up_title">Top up %1$s</string>

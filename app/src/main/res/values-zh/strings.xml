@@ -2994,7 +2994,11 @@
     <string name="server_setup_balance_failed">读取余额失败，点击重试</string>
     <string name="server_setup_current">当前</string>
     <string name="server_setup_price">%1$s FCH/KB</string>
-    <string name="server_setup_intro">本设备的更改立即生效；链上的更改需发布后生效。</string>
+    <string name="server_setup_intro">本设备的更改立即生效；链上的更改需保存到链上后生效。</string>
+    <string name="server_setup_save_to_chain">保存到链上</string>
+    <string name="server_setup_no_changes">链上设置未改动</string>
+    <string name="server_setup_will_update">将更新：%1$s · 需少量交易费</string>
+    <string name="server_setup_list_sep">、</string>
     <string name="server_setup_price_in_out">入 %1$s / 出 %2$s FCH/KB</string>
     <string name="server_setup_top_up">充值</string>
     <string name="server_setup_top_up_title">充值 %1$s</string>

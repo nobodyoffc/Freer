@@ -52,7 +52,9 @@ public class ServerSetupActivity extends BaseCryptoActivity {
     private TextInputEditText diskInput;
     private android.view.View chooseDockButton;
     private android.view.View chooseDiskButton;
-    private ImageButton registerButton;
+    private android.widget.Button registerButton;
+    /** What the chain holds, read by {@link #prefillDefaults}; null until then. "Save to chain" compares against it. */
+    private Map<String, String> chainState;
     private ImageButton backButton;
 
     private ActivityResultLauncher<Intent> deviceBaseLauncher;
@@ -153,18 +155,18 @@ public class ServerSetupActivity extends BaseCryptoActivity {
         callCheckbox = findViewById(R.id.call_checkbox);
         callInput = findViewById(R.id.call_input);
         // Being callable is a choice: off unless the home already has a CALL service.
-        callCheckbox.setOnCheckedChangeListener((b, on) -> {
+        onChecked(callCheckbox, (b, on) -> {
             findViewById(R.id.call_row).setVisibility(on ? android.view.View.VISIBLE : android.view.View.GONE);
             if (on) bindBalance(callInput, findViewById(R.id.call_balance));
             else findViewById(R.id.call_balance_row).setVisibility(android.view.View.GONE);
         });
         roadCheckbox = findViewById(R.id.road_checkbox);
         roadInput = findViewById(R.id.road_input);
-        roadCheckbox.setOnCheckedChangeListener((b, on) ->
+        onChecked(roadCheckbox, (b, on) ->
                 findViewById(R.id.road_row).setVisibility(on ? android.view.View.VISIBLE : android.view.View.GONE));
         fudpCheckbox = findViewById(R.id.fudp_checkbox);
         fudpInput = findViewById(R.id.fudp_input);
-        fudpCheckbox.setOnCheckedChangeListener((b, on) ->
+        onChecked(fudpCheckbox, (b, on) ->
                 findViewById(R.id.fudp_row).setVisibility(on ? android.view.View.VISIBLE : android.view.View.GONE));
         backButton = findViewById(R.id.back_button);
 
@@ -188,7 +190,90 @@ public class ServerSetupActivity extends BaseCryptoActivity {
             return;
         }
 
+        watchForChanges();
         prefillDefaults();
+    }
+
+    /** Re-check what "Save to chain" would change whenever an on-chain field moves. */
+    private void watchForChanges() {
+        android.text.TextWatcher w = new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void afterTextChanged(android.text.Editable s) { refreshSaveRow(); }
+        };
+        for (TextInputEditText in : new TextInputEditText[]{baseInput, dockInput, diskInput, callInput, roadInput, fudpInput}) {
+            in.addTextChangedListener(w);
+        }
+        for (android.widget.CompoundButton box : new android.widget.CompoundButton[]{
+                basePrivateCheckbox, diskPrivateCheckbox, callCheckbox, roadCheckbox, fudpCheckbox}) {
+            box.setOnCheckedChangeListener(chain(box, (b, on) -> refreshSaveRow()));
+        }
+    }
+
+    /** Keeps a box's existing listener and adds another. */
+    private android.widget.CompoundButton.OnCheckedChangeListener chain(android.widget.CompoundButton box,
+            android.widget.CompoundButton.OnCheckedChangeListener extra) {
+        android.widget.CompoundButton.OnCheckedChangeListener first = existingListeners.get(box);
+        return (b, on) -> {
+            if (first != null) first.onCheckedChanged(b, on);
+            extra.onCheckedChanged(b, on);
+        };
+    }
+
+    private final Map<android.widget.CompoundButton, android.widget.CompoundButton.OnCheckedChangeListener>
+            existingListeners = new java.util.HashMap<>();
+
+    /** Sets a box's listener and remembers it, so {@link #chain} can keep it. */
+    private void onChecked(android.widget.CompoundButton box, android.widget.CompoundButton.OnCheckedChangeListener l) {
+        existingListeners.put(box, l);
+        box.setOnCheckedChangeListener(l);
+    }
+
+    private static String text(TextInputEditText in) {
+        return in.getText() != null ? in.getText().toString().trim() : "";
+    }
+
+    /**
+     * "Save to chain" names what it would change and that it costs a fee, and is off when
+     * nothing on chain would change — choosing this device's BASE needs no saving. An empty
+     * BASE/DOCK/DISK box keeps what the chain has, as {@link #register} does.
+     */
+    private void refreshSaveRow() {
+        android.widget.TextView summary = findViewById(R.id.save_summary);
+        if (chainState == null) {
+            registerButton.setEnabled(false);
+            summary.setVisibility(android.view.View.GONE);
+            return;
+        }
+        java.util.List<String> changed = new java.util.ArrayList<>();
+        String base = text(baseInput), dock = text(dockInput), disk = text(diskInput);
+        boolean basePriv = basePrivateCheckbox.isChecked() && sealable(base);
+        boolean diskPriv = diskPrivateCheckbox.isChecked() && sealable(disk);
+        if (!base.isEmpty() && (!base.equals(chainState.get("BASE"))
+                || basePriv != "1".equals(chainState.get("BASE_PRIVATE")))) {
+            changed.add(getString(R.string.server_setup_base_label));
+        }
+        if (!dock.isEmpty() && !dock.equals(chainState.get("DOCK"))) {
+            changed.add(getString(R.string.server_setup_dock_label));
+        }
+        if (!disk.isEmpty() && (!disk.equals(chainState.get("DISK"))
+                || diskPriv != "1".equals(chainState.get("DISK_PRIVATE")))) {
+            changed.add(getString(R.string.server_setup_disk_label));
+        }
+        if (!(callCheckbox.isChecked() ? text(callInput) : "").equals(chainState.get("CALL"))) {
+            changed.add(getString(R.string.server_setup_call_label));
+        }
+        if (!(roadCheckbox.isChecked() ? text(roadInput) : "").equals(chainState.get("ROAD"))) {
+            changed.add(getString(R.string.server_setup_road_label));
+        }
+        if (!(fudpCheckbox.isChecked() ? text(fudpInput) : "").equals(chainState.get("FUDP"))) {
+            changed.add(getString(R.string.server_setup_fudp_label));
+        }
+        registerButton.setEnabled(!changed.isEmpty());
+        summary.setVisibility(android.view.View.VISIBLE);
+        summary.setText(changed.isEmpty() ? getString(R.string.server_setup_no_changes)
+                : getString(R.string.server_setup_will_update,
+                        android.text.TextUtils.join(getString(R.string.server_setup_list_sep).replace("\"", ""), changed)));
     }
 
     /**
@@ -548,6 +633,15 @@ public class ServerSetupActivity extends BaseCryptoActivity {
                     ? existingDiskSid : (baseHasDisk ? fapiSid : null);
 
             final boolean homeHasBase = storedBase != null;
+            final Map<String, String> chain = new java.util.HashMap<>();
+            chain.put("BASE", existingBase != null ? existingBase : "");
+            chain.put("BASE_PRIVATE", storedBase != null && HomePrivacy.isSealed(storedBase) ? "1" : "0");
+            chain.put("DOCK", existingDock != null ? existingDock : "");
+            chain.put("DISK", existingDiskSid != null ? existingDiskSid : "");
+            chain.put("DISK_PRIVATE", storedDisk != null && HomePrivacy.isSealed(storedDisk) ? "1" : "0");
+            chain.put("CALL", existingCall != null ? existingCall : "");
+            chain.put("ROAD", existingRoad != null ? existingRoad : "");
+            chain.put("FUDP", existingFudp != null ? existingFudp : "");
             runOnUiThread(() -> {
                 if (isFinishing()) return;
                 if (homeHasBase) showDeviceBase(true);
@@ -578,6 +672,8 @@ public class ServerSetupActivity extends BaseCryptoActivity {
                     fudpInput.setText(existingFudp);
                     fudpCheckbox.setChecked(true);
                 }
+                chainState = chain;
+                refreshSaveRow();
             });
         }).start();
     }
