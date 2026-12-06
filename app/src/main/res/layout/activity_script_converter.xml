@@ -49,7 +49,7 @@
             android:id="@+id/clearButton"
             style="@style/ImageButtonStyle"
             android:src="@drawable/ic_clear"
-            android:text="@string/clear" />
+            android:contentDescription="@string/clear" />
 
         <ImageButton
             android:id="@+id/copyButton"

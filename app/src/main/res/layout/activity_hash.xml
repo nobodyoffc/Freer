@@ -118,19 +118,19 @@
                     android:id="@+id/clearButton"
                     style="@style/ImageButtonStyle"
                     android:src="@drawable/ic_clear"
-                    android:text="@string/clear" />
+                    android:contentDescription="@string/clear" />
 
                 <ImageButton
                     android:id="@+id/copyButton"
                     style="@style/ImageButtonStyle"
                     android:src="@drawable/ic_copy"
-                    android:text="@string/copy" />
+                    android:contentDescription="@string/copy" />
 
                 <ImageButton
                     android:id="@+id/hashButton"
                     style="@style/ImageButtonStyle"
                     android:src="@drawable/ic_play"
-                    android:text="@string/hash" />
+                    android:contentDescription="@string/hash" />
 
                 <ImageButton
                     android:id="@+id/back_button"

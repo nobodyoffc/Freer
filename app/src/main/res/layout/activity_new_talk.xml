@@ -155,7 +155,7 @@
                     android:id="@+id/contactButton"
                     style="@style/ImageButtonStyle"
                     android:src="@drawable/ic_contact"
-                    android:contentDescription="@string/choose_from_contacts" />
+                    android:contentDescription="@string/menu_contact" />
 
                 <ImageButton
                     android:id="@+id/backButton"
