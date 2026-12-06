@@ -207,6 +207,10 @@ public class Decryptor {
             return cryptoDataByte;
         }
 
+        // A Bitcore cipher is typed AsyOneWay but must not take the FC asy stream path.
+        if (cryptoDataByte.getAlg() == AlgorithmId.BitCore_EccAes256)
+            return decryptBitcore(cryptoDataByte);
+
         EncryptType type = cryptoDataByte.getType();
         if (type == EncryptType.AsyOneWay || type == EncryptType.AsyTwoWay) {
             decryptByAsyKey(cryptoDataByte);
@@ -639,6 +643,10 @@ public class Decryptor {
     }
 
     public void decryptByAsyKey(CryptoDataByte cryptoDataByte){
+        if (cryptoDataByte.getAlg() == AlgorithmId.BitCore_EccAes256) {
+            decryptBitcore(cryptoDataByte);
+            return;
+        }
         byte[] cipher = cryptoDataByte.getCipher();
         if(cipher==null){
             cryptoDataByte.setCodeMessage(CodeMessage.Code4013BadCipher);
