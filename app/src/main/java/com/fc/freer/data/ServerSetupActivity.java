@@ -18,6 +18,7 @@ import com.fc.freer.model.Setting;
 import com.fc.freer.tx.TxSender;
 import com.fc.freer.utils.ApiCenter;
 import com.fc.freer.utils.SecurePrikeyManager;
+import com.fc.freer.utils.ServiceDetailHelper;
 import com.fc.freer.utils.ServicePickerUtils;
 import com.fc.freer.utils.ToastUtils;
 import com.google.android.material.textfield.TextInputEditText;
@@ -39,24 +40,31 @@ import java.util.Map;
  */
 public class ServerSetupActivity extends BaseCryptoActivity {
     private static final String TAG = "ServerSetupActivity";
+    /** Open straight into topping up this service (from the low-balance notification). */
+    public static final String EXTRA_TOP_UP_SID = "topUpSid";
+    public static final String EXTRA_TOP_UP_ROLE = "topUpRole";
 
     private TextInputEditText baseInput;
     private android.widget.CheckBox basePrivateCheckbox;
     private android.widget.CheckBox diskPrivateCheckbox;
-    private android.widget.CheckBox followBaseCheckbox;
     private ActivityResultLauncher<Intent> setBaseLauncher;
     private TextInputEditText dockInput;
     private TextInputEditText diskInput;
-    private ImageButton chooseDockButton;
-    private ImageButton chooseDiskButton;
+    private android.view.View chooseDockButton;
+    private android.view.View chooseDiskButton;
     private ImageButton registerButton;
     private ImageButton backButton;
 
+    private ActivityResultLauncher<Intent> deviceBaseLauncher;
     private ActivityResultLauncher<Intent> setDockLauncher;
     private ActivityResultLauncher<Intent> setDiskLauncher;
     private ActivityResultLauncher<Intent> setCallLauncher;
     private android.widget.CheckBox callCheckbox;
     private TextInputEditText callInput;
+    /** The live home names a BASE (known once the prefill has read it). */
+    private boolean homeHasBase;
+    /** The prices of the servers shown have been asked for once already. */
+    private boolean pricesFetched;
     /** The home already has a CALL entry: unticking removes it, and so stops calls. */
     private boolean hadCall;
     private ActivityResultLauncher<Intent> setRoadLauncher;
@@ -88,6 +96,19 @@ public class ServerSetupActivity extends BaseCryptoActivity {
                     if (result.getResultCode() == RESULT_OK && result.getData() != null) {
                         ServicePickerUtils.applySelectedService(this, result.getData(), baseInput);
                     }
+                });
+        // This device's BASE, picked from the same list as the BASE page used to offer.
+        deviceBaseLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(),
+                result -> {
+                    if (result.getResultCode() != RESULT_OK || result.getData() == null) return;
+                    String json = result.getData().getStringExtra(
+                            com.fc.freer.home.ChangeApiServiceActivity.EXTRA_SELECTED_SERVICE);
+                    String oldId = result.getData().getStringExtra(
+                            com.fc.freer.home.ChangeApiServiceActivity.EXTRA_OLD_PROVIDER_ID);
+                    com.fc.fc_ajdk.fapi.client.ApiProvider picked = json == null ? null
+                            : com.fc.fc_ajdk.utils.JsonUtils.fromJson(json, com.fc.fc_ajdk.fapi.client.ApiProvider.class);
+                    if (picked != null) ServiceDetailHelper.switchDeviceBase(this, picked, oldId);
                 });
         setDockLauncher = registerForActivityResult(
                 new ActivityResultContracts.StartActivityForResult(),
@@ -124,7 +145,6 @@ public class ServerSetupActivity extends BaseCryptoActivity {
         baseInput = findViewById(R.id.base_input);
         basePrivateCheckbox = findViewById(R.id.base_private_checkbox);
         diskPrivateCheckbox = findViewById(R.id.disk_private_checkbox);
-        followBaseCheckbox = findViewById(R.id.follow_base_checkbox);
         dockInput = findViewById(R.id.dock_input);
         diskInput = findViewById(R.id.disk_input);
         chooseDockButton = findViewById(R.id.choose_dock_button);
@@ -133,8 +153,11 @@ public class ServerSetupActivity extends BaseCryptoActivity {
         callCheckbox = findViewById(R.id.call_checkbox);
         callInput = findViewById(R.id.call_input);
         // Being callable is a choice: off unless the home already has a CALL service.
-        callCheckbox.setOnCheckedChangeListener((b, on) ->
-                findViewById(R.id.call_row).setVisibility(on ? android.view.View.VISIBLE : android.view.View.GONE));
+        callCheckbox.setOnCheckedChangeListener((b, on) -> {
+            findViewById(R.id.call_row).setVisibility(on ? android.view.View.VISIBLE : android.view.View.GONE);
+            if (on) bindBalance(callInput, findViewById(R.id.call_balance));
+            else findViewById(R.id.call_balance_row).setVisibility(android.view.View.GONE);
+        });
         roadCheckbox = findViewById(R.id.road_checkbox);
         roadInput = findViewById(R.id.road_input);
         roadCheckbox.setOnCheckedChangeListener((b, on) ->
@@ -148,47 +171,256 @@ public class ServerSetupActivity extends BaseCryptoActivity {
         // An address cannot be sealed: the box is only offered for a service id (or nothing yet).
         bindPrivateBox(baseInput, basePrivateCheckbox);
         bindPrivateBox(diskInput, diskPrivateCheckbox);
+        watchBalance(dockInput, findViewById(R.id.dock_balance));
+        watchBalance(diskInput, findViewById(R.id.disk_balance));
+        watchBalance(callInput, findViewById(R.id.call_balance));
 
-        // A device setting, not a carve: saved the moment it changes, used at the next launch.
-        Setting setting = SettingManager.getInstance().getCurrentSetting();
-        followBaseCheckbox.setChecked(setting == null || setting.isFollowHomeBase());
-        followBaseCheckbox.setOnCheckedChangeListener((b, on) -> {
-            Setting current = SettingManager.getInstance().getCurrentSetting();
-            if (current == null) return;
-            current.setFollowHomeBase(on);
-            SettingManager.getInstance().saveSettings(this, current);
-        });
-        showBaseConnection();
+        showDeviceBase(false);
 
         // A multisig FID is a script address with no key pair: it cannot encrypt or decrypt
         // messages, so neither DOCK (messaging relay) nor DISK (private storage, whose SID is
         // encrypted to the owner's pubkey) applies. It also has no prikey to sign the HOME TX.
+        // It still reads the chain through some server, so this device's BASE stays.
         if (FidManager.getInstance() != null && FidManager.getInstance().isLiveFidMultisig()) {
-            ToastUtils.makeText(this, R.string.server_setup_not_for_multisig);
-            finish();
+            findViewById(R.id.onchain_section).setVisibility(android.view.View.GONE);
+            registerButton.setVisibility(android.view.View.GONE);
+            fetchMissingPrices();
             return;
         }
 
         prefillDefaults();
     }
 
-    /** Which server this device reads through, and why the home BASE is not it, if it is not. */
-    private void showBaseConnection() {
+    /**
+     * This device's BASE: the server it reads the chain through, whether that is the on-chain
+     * BASE, and the KB its last known balance buys there. Reads only what is cached (see
+     * {@link #fetchMissingPrices} for the one read that fills prices in). {@code homeHasBase}: the live home names a BASE, so the way
+     * back to it is offered when following is off.
+     */
+    private void showDeviceBase(boolean homeHasBase) {
+        this.homeHasBase = this.homeHasBase || homeHasBase;
+        homeHasBase = this.homeHasBase;
         ApiCenter api = ApiCenter.getInstance();
+        Setting setting = SettingManager.getInstance().getCurrentSetting();
         String url = api.getBaseConnectionUrl();
-        android.widget.TextView connection = findViewById(R.id.base_connection_text);
+        String sid = api.getBaseServiceSid();
+        com.fc.fc_ajdk.data.feipData.Service provider = ServiceDetailHelper.knownService(sid);
+
+        android.widget.TextView text = findViewById(R.id.device_base_text);
         if (url == null) {
-            connection.setText(R.string.server_setup_connected_none);
+            text.setText(R.string.server_setup_connected_none);
         } else {
-            connection.setText(getString(api.isOnHomeBase()
-                    ? R.string.server_setup_connected_home : R.string.server_setup_connected_other, url));
+            String name = provider != null ? provider.getStdName() : null;
+            text.setText(name != null && !name.isEmpty() ? name + " · " + url : url);
         }
+
+        java.util.List<String> status = new java.util.ArrayList<>();
+        boolean homeKnown = homeHasBase || (setting != null && setting.getHomeBaseUrl() != null);
+        if (api.isOnHomeBase()) {
+            status.add(getString(R.string.server_setup_same_as_onchain));
+        } else if (homeKnown) {
+            status.add(getString(R.string.server_setup_not_onchain));
+        }
+        Object base = api.getClient(com.fc.fc_ajdk.data.feipData.Service.ServiceType.FAPI_No1_NrC7);
+        String balanceLine = base instanceof com.fc.fc_ajdk.fapi.client.FapiClient fc
+                ? balanceLine(fc, provider) : null;
+        if (balanceLine != null) status.add(balanceLine);
+        else if (ServiceTopUp.priceText(this, provider) != null) status.add(ServiceTopUp.priceText(this, provider));
+        findViewById(R.id.device_base_topup).setVisibility(
+                sid != null ? android.view.View.VISIBLE : android.view.View.GONE);
+        android.widget.TextView statusView = findViewById(R.id.device_base_status);
+        statusView.setText(android.text.TextUtils.join(" · ", status));
+        statusView.setVisibility(status.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
+
         android.widget.TextView problem = findViewById(R.id.base_problem_text);
         int res = api.getHomeBaseProblemRes();
         if (res != 0) {
             problem.setText(getString(res, api.getHomeBaseProblemArg()));
             problem.setVisibility(android.view.View.VISIBLE);
         }
+
+        // Only offered once there is an on-chain BASE to follow.
+        android.widget.CompoundButton follow = findViewById(R.id.follow_base_switch);
+        follow.setOnCheckedChangeListener(null);
+        follow.setChecked(setting == null || setting.isFollowHomeBase());
+        follow.setOnCheckedChangeListener((b, on) -> setFollowHomeBase(on));
+        follow.setVisibility(homeKnown && setting != null ? android.view.View.VISIBLE : android.view.View.GONE);
+    }
+
+    /** "Balance X FCH · N KB left" for the main FID at {@code client}'s service, or null. */
+    private String balanceLine(com.fc.fc_ajdk.fapi.client.FapiClient client,
+                               com.fc.fc_ajdk.data.feipData.Service service) {
+        Long balance = client != null ? client.getLastBalance() : null;
+        if (balance == null) return null;
+        if (service == null && client.getApiAccount() != null) service = client.getApiAccount().getService();
+        String line = getString(R.string.server_setup_balance,
+                com.fc.fc_ajdk.utils.FchUtils.formatSatoshiToCoin(balance));
+        String price = ServiceTopUp.priceText(this, service);
+        if (price != null) line += " · " + price;
+        String kb = kbLeft(balance, service);
+        return kb != null ? line + " · " + getString(R.string.server_setup_kb_left, kb) : line;
+    }
+
+    /**
+     * Price and KB left need each server's record; this device often holds none for DOCK,
+     * DISK or CALL. Read the missing ones once, in a single small request through BASE, then
+     * redraw. Records already held cost nothing.
+     */
+    private void fetchMissingPrices() {
+        if (pricesFetched) return;
+        pricesFetched = true;
+        java.util.Set<String> sids = new java.util.LinkedHashSet<>();
+        sids.add(ApiCenter.getInstance().getBaseServiceSid());
+        for (TextInputEditText input : new TextInputEditText[]{dockInput, diskInput, callInput}) {
+            String v = textOf(input);
+            sids.add(com.fc.fc_ajdk.fapi.client.HomeServiceResolver.extractSid(v != null ? v.trim() : null));
+        }
+        sids.remove(null);
+        sids.removeIf(sid -> ServiceDetailHelper.hasPrice(ServiceDetailHelper.knownService(sid)));
+        if (sids.isEmpty()) return;
+        new Thread(() -> {
+            ServiceDetailHelper.fetchServices(sids);
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                showDeviceBase(homeHasBase);
+                if (findViewById(R.id.onchain_section).getVisibility() != android.view.View.VISIBLE) return;
+                refreshBalance(dockInput, R.id.dock_balance);
+                refreshBalance(diskInput, R.id.disk_balance);
+                refreshBalance(callInput, R.id.call_balance);
+            });
+        }).start();
+    }
+
+    /** Redraw a balance line unless a check of it is running. */
+    private void refreshBalance(TextInputEditText input, int viewId) {
+        android.widget.TextView view = findViewById(viewId);
+        if (getString(R.string.server_setup_querying).contentEquals(view.getText())) return;
+        bindBalance(input, view);
+    }
+
+    private static String sidOf(TextInputEditText input) {
+        String v = textOf(input);
+        return com.fc.fc_ajdk.fapi.client.HomeServiceResolver.extractSid(v != null ? v.trim() : null);
+    }
+
+    /** Top up service {@code sid}, named by its role on this page. */
+    private void topUp(String sid) {
+        ServiceTopUp.start(this, sid, sid != null ? roleOf(sid) : null);
+    }
+
+    /** Which server of this page {@code sid} is, for the note: BASE, DOCK, DISK or CALL. */
+    private String roleOf(String sid) {
+        if (sid.equals(ApiCenter.getInstance().getBaseServiceSid())) return getString(R.string.server_setup_base_label);
+        if (sid.equals(sidOf(dockInput))) return getString(R.string.server_setup_dock_label);
+        if (sid.equals(sidOf(diskInput))) return getString(R.string.server_setup_disk_label);
+        if (sid.equals(sidOf(callInput))) return getString(R.string.server_setup_call_label);
+        return null;
+    }
+
+    /** The price, when known, ahead of a tappable "Check balance"-style prompt. */
+    private String withPrice(String sid, int promptRes) {
+        String price = ServiceTopUp.priceText(this, ServiceDetailHelper.knownService(sid));
+        return price != null ? price + " · " + getString(promptRes) : getString(promptRes);
+    }
+
+    /** The KB {@code balance} buys at the service's price, "∞" if free, or null. */
+    private static String kbLeft(long balance, com.fc.fc_ajdk.data.feipData.Service service) {
+        Long perKb = ServiceTopUp.perKbSatoshi(service);
+        if (perKb == null) return null;
+        if (perKb == 0) return "∞";
+        return String.format(java.util.Locale.getDefault(), "%,d", balance / perKb);
+    }
+
+    /**
+     * The balance under a DOCK/DISK/CALL field, for the SID in it. Known already (a live
+     * client on that service): shown. Not known: "Check balance", which connects and asks
+     * only when tapped, so opening this screen stays free. A value with no SID shows nothing,
+     * and editing the field hides a balance that belonged to the old value.
+     */
+    private void bindBalance(TextInputEditText input, android.widget.TextView view) {
+        String sid = com.fc.fc_ajdk.fapi.client.HomeServiceResolver.extractSid(
+                textOf(input) != null ? textOf(input).trim() : null);
+        view.setTag(sid);
+        boolean callOff = view.getId() == R.id.call_balance && !callCheckbox.isChecked();
+        if (sid == null || callOff) {
+            rowOf(view).setVisibility(android.view.View.GONE);
+            return;
+        }
+        com.fc.fc_ajdk.fapi.client.FapiClient cached = ApiCenter.getInstance().cachedClientForSid(sid);
+        String line = balanceLine(cached, ServiceDetailHelper.knownService(sid));
+        if (line != null) {
+            setBalanceText(view, line, null);
+        } else {
+            setBalanceText(view, withPrice(sid, R.string.server_setup_query_balance), v -> queryBalance(view, sid));
+        }
+    }
+
+    private void setBalanceText(android.widget.TextView view, String text, android.view.View.OnClickListener tap) {
+        view.setText(text);
+        view.setOnClickListener(tap);
+        view.setClickable(tap != null);
+        view.setTextColor(androidx.core.content.ContextCompat.getColor(this,
+                tap != null ? R.color.field_name : R.color.text_secondary));
+        rowOf(view).setVisibility(android.view.View.VISIBLE);
+    }
+
+    /** The row holding a balance line and its Top up link. */
+    private static android.view.View rowOf(android.widget.TextView balance) {
+        return (android.view.View) balance.getParent();
+    }
+
+    private void queryBalance(android.widget.TextView view, String sid) {
+        setBalanceText(view, getString(R.string.server_setup_querying), null);
+        new Thread(() -> {
+            com.fc.fc_ajdk.fapi.client.FapiClient client = null;
+            try {
+                client = ApiCenter.getInstance().balanceClientForSid(getApplicationContext(), sid);
+            } catch (Exception e) {
+                com.fc.fc_ajdk.utils.TimberLogger.w(TAG, "Balance at %s: %s", sid, e.getMessage());
+            }
+            String line = balanceLine(client, ServiceDetailHelper.knownService(sid));
+            runOnUiThread(() -> {
+                if (isFinishing() || !sid.equals(view.getTag())) return;
+                if (line != null) setBalanceText(view, line, null);
+                else setBalanceText(view, withPrice(sid, R.string.server_setup_balance_failed), v -> queryBalance(view, sid));
+            });
+        }).start();
+    }
+
+    /** Re-bind {@code view} whenever the field's SID changes. */
+    private void watchBalance(TextInputEditText input, android.widget.TextView view) {
+        input.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable e) {
+                String sid = com.fc.fc_ajdk.fapi.client.HomeServiceResolver.extractSid(e.toString().trim());
+                if (sid == null ? view.getTag() != null || rowOf(view).getVisibility() == android.view.View.VISIBLE
+                        : !sid.equals(view.getTag())) {
+                    bindBalance(input, view);
+                }
+            }
+        });
+    }
+
+    /**
+     * On: this device moves to the on-chain BASE. Off: it leaves it for the built-in servers
+     * (or the one picked with Change). Following is read at launch, so restart either way.
+     */
+    private void setFollowHomeBase(boolean on) {
+        Setting current = SettingManager.getInstance().getCurrentSetting();
+        if (current == null) return;
+        current.setFollowHomeBase(on);
+        SettingManager.getInstance().saveSettings(this, current);
+        ToastUtils.makeText(this, on ? R.string.server_setup_follow_restarting
+                : R.string.api_service_changed_restarting);
+        Intent restart = new Intent(this, com.fc.freer.MainActivity.class);
+        restart.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        startActivity(restart);
+        finish();
+    }
+
+    private static String textOf(TextInputEditText input) {
+        return input.getText() != null ? input.getText().toString() : null;
     }
 
     private static boolean sealable(CharSequence value) {
@@ -211,19 +443,47 @@ public class ServerSetupActivity extends BaseCryptoActivity {
         registerButton.setOnClickListener(v -> register());
         findViewById(R.id.choose_base_button).setOnClickListener(v -> setBaseLauncher.launch(
                 ServicePickerUtils.pickerIntent(this, Constants.BASE_NO1_NRC7,
-                        getString(R.string.server_setup_base_label))));
+                        getString(R.string.server_setup_base_label), textOf(baseInput))));
         backButton.setOnClickListener(v -> finish());
+        findViewById(R.id.device_base_info).setOnClickListener(v ->
+                ServiceDetailHelper.show(this, ApiCenter.getInstance().getBaseServiceSid()));
+        // The device's own choice: free, immediate, and it restarts the app.
+        findViewById(R.id.device_base_change).setOnClickListener(v -> {
+            Intent intent = new Intent(this, com.fc.freer.home.ChangeApiServiceActivity.class);
+            intent.putExtra(com.fc.freer.home.ChangeApiServiceActivity.EXTRA_SERVICE_TYPE,
+                    com.fc.fc_ajdk.data.feipData.Service.ServiceType.FAPI_No1_NrC7.name());
+            String current = ApiCenter.getInstance().getBaseServiceSid();
+            if (current != null) {
+                intent.putExtra(com.fc.freer.home.ChangeApiServiceActivity.EXTRA_OLD_PROVIDER_ID, current);
+            }
+            deviceBaseLauncher.launch(intent);
+        });
+        String askSid = getIntent().getStringExtra(EXTRA_TOP_UP_SID);
+        if (askSid != null) {
+            String askRole = getIntent().getStringExtra(EXTRA_TOP_UP_ROLE);
+            getWindow().getDecorView().post(() -> ServiceTopUp.start(this, askSid, askRole));
+        }
+        findViewById(R.id.device_base_topup).setOnClickListener(v ->
+                topUp(ApiCenter.getInstance().getBaseServiceSid()));
+        findViewById(R.id.dock_topup).setOnClickListener(v -> topUp(sidOf(dockInput)));
+        findViewById(R.id.disk_topup).setOnClickListener(v -> topUp(sidOf(diskInput)));
+        findViewById(R.id.call_topup).setOnClickListener(v -> topUp(sidOf(callInput)));
+        findViewById(R.id.info_base_button).setOnClickListener(v -> ServiceDetailHelper.show(this, textOf(baseInput)));
+        findViewById(R.id.info_dock_button).setOnClickListener(v -> ServiceDetailHelper.show(this, textOf(dockInput)));
+        findViewById(R.id.info_disk_button).setOnClickListener(v -> ServiceDetailHelper.show(this, textOf(diskInput)));
+        findViewById(R.id.info_call_button).setOnClickListener(v -> ServiceDetailHelper.show(this, textOf(callInput)));
+        findViewById(R.id.info_road_button).setOnClickListener(v -> ServiceDetailHelper.show(this, textOf(roadInput)));
         chooseDockButton.setOnClickListener(v -> setDockLauncher.launch(ServicePickerUtils.pickerIntent(
-                this, Constants.DOCK_NO1_NRC7, getString(R.string.server_setup_dock_label))));
+                this, Constants.DOCK_NO1_NRC7, getString(R.string.server_setup_dock_label), textOf(dockInput))));
         chooseDiskButton.setOnClickListener(v -> setDiskLauncher.launch(ServicePickerUtils.pickerIntent(
-                this, Constants.DISK_NO1_NRC7, getString(R.string.server_setup_disk_label))));
+                this, Constants.DISK_NO1_NRC7, getString(R.string.server_setup_disk_label), textOf(diskInput))));
         findViewById(R.id.choose_call_button).setOnClickListener(v -> setCallLauncher.launch(
                 ServicePickerUtils.pickerIntent(this, Constants.CALL_NO1_NRC7,
-                        getString(R.string.server_setup_call_label))));
+                        getString(R.string.server_setup_call_label), textOf(callInput))));
         // ROAD delivers only to devices in its own MAP: offer only services running both.
         findViewById(R.id.choose_road_button).setOnClickListener(v -> {
             Intent picker = ServicePickerUtils.pickerIntent(this, Constants.ROAD_NO1_NRC7,
-                    getString(R.string.server_setup_road_label));
+                    getString(R.string.server_setup_road_label), textOf(roadInput));
             picker.putExtra(SetDiskActivity.EXTRA_ALSO_COMPONENT, Constants.MAP_NO1_NRC7);
             setRoadLauncher.launch(picker);
         });
@@ -287,7 +547,11 @@ public class ServerSetupActivity extends BaseCryptoActivity {
             final String diskValue = (existingDiskSid != null && !existingDiskSid.isEmpty())
                     ? existingDiskSid : (baseHasDisk ? fapiSid : null);
 
+            final boolean homeHasBase = storedBase != null;
             runOnUiThread(() -> {
+                if (isFinishing()) return;
+                if (homeHasBase) showDeviceBase(true);
+                getWindow().getDecorView().post(this::fetchMissingPrices);
                 if (baseValue != null) baseInput.setText(baseValue);
                 // What the chain already shows decides the box; nothing there leaves it private.
                 if (storedBase != null) basePrivateCheckbox.setChecked(HomePrivacy.isSealed(storedBase));

@@ -413,6 +413,9 @@ public class ChangeApiServiceActivity extends BaseCryptoActivity {
 
         super.onCreate(savedInstanceState);
 
+        // The server in use, pinned above the others before any search.
+        com.fc.freer.utils.ServiceDetailHelper.showCurrentCard(this, oldProviderId);
+
         // Load initial data (empty for now, will be populated by search)
         loadInitialServices();
     }
@@ -438,7 +441,9 @@ public class ChangeApiServiceActivity extends BaseCryptoActivity {
 
             for (Map.Entry<String, ApiProvider> entry : apiProviderMap.entrySet()) {
                 ApiProvider provider = entry.getValue();
-                if (provider.fetchServiceType() == serviceType) {
+                // The current one is pinned above the list already.
+                if (provider.fetchServiceType() == serviceType
+                        && (oldProviderId == null || !oldProviderId.equals(provider.getId()))) {
                     // Add card using ApiCardContainer (don't show converter icon)
                     apiCardContainer.addApiCard(serviceType, apiCardContainer.getCardCount(), provider, false);
 

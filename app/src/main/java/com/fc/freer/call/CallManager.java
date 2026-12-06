@@ -168,24 +168,9 @@ public final class CallManager implements CallSignaller.Listener {
         return topUpRelay;
     }
 
-    /**
-     * Pay the callee's CALL service from my FID, as FAPI's auto-recharge does
-     * for any service, so the next call can open (§7.5). The user confirms
-     * first. Runs off the main thread; {@code done} gets null on success, or
-     * why not.
-     */
-    public void topUp(String relayUrl, java.util.function.Consumer<String> done) {
-        Executors.newSingleThreadExecutor().execute(() -> {
-            String error;
-            try {
-                var r = com.fc.freer.utils.ApiCenter.getInstance().topUpService(context, relayUrl);
-                error = r == null ? "the relay could not be reached" : r.isSuccess() ? null : r.getMessage();
-            } catch (RuntimeException e) {
-                error = e.getMessage();
-            }
-            String result = error;
-            main.post(() -> done.accept(result));
-        });
+    /** The SID of the relay to top up after a call failed for my balance there, or null. */
+    public String topUpSid() {
+        return topUpRelay != null && placedVia != null ? placedVia.sid() : null;
     }
 
     public long connectedAtMs() {

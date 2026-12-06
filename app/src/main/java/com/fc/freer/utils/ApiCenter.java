@@ -737,6 +737,9 @@ public class ApiCenter {
                         homeClient.setUtxoProvider(CashManager.UTXO_PROVIDER);
                     }
                 }
+                // Its auto-recharge reads and broadcasts through BASE: a DOCK/DISK-only
+                // server has no BASE component to do it.
+                homeClient.setChainClient(defaultClient);
                 homeClientMap.put(role, homeClient);
                 persistHomeClient(role, homeClient);
                 TimberLogger.d(TAG, "Created home %s client at %s", theKey, url);
@@ -1167,46 +1170,80 @@ public class ApiCenter {
         };
     }
     
+    /** Clients opened only to read the main FID's balance at a service, by SID. */
+    private final Map<String, FapiClient> balanceClientMap = new ConcurrentHashMap<>();
+
+    /**
+     * A client at {@code sid} that has read the main FID's balance there, or null. Reuses the
+     * live client of any role already on that service; otherwise resolves the SID through BASE
+     * and connects as the main FID. Makes one small paid request when no balance is known yet.
+     * Blocking: never on the main thread.
+     */
+    public FapiClient balanceClientForSid(Context context, String sid) {
+        if (sid == null) return null;
+        FapiClient client = cachedClientForSid(sid);
+        if (client == null) {
+            FapiClient base = getDefaultFapiClient();
+            if (base == null || currentSetting == null || currentConfigure == null) return null;
+            String url = base.getHomeServiceResolver().resolve("(sid)" + sid, base);
+            if (url == null) return null;
+            if (currentConfigure.getSymkey() != null) currentSetting.setSymkey(currentConfigure.getSymkey());
+            FudpNode fudpNode = initFudpNode(context);
+            if (fudpNode == null) return null;
+            FapiClient.BootstrapResult r = FapiClient.bootstrapFromUrlWithResult(
+                    fudpNode, Service.ServiceType.FAPI_No1_NrC7, url, currentSetting.getSettingMap());
+            if (r == null || r.getClient() == null) return null;
+            client = r.getClient();
+            String mainFid = currentSetting.getMainFid();
+            ApiAccount account = new ApiAccount();
+            account.setId(ApiAccount.makeApiAccountId(sid, mainFid));
+            account.setProviderId(sid);
+            account.setUserId(mainFid);
+            account.setUserPubkey(currentSetting.getPubkey());
+            account.setApiUrl(url);
+            if (r.getService() != null) account.setService(r.getService());
+            client.setApiAccount(account);
+            client.setAutoRechargeInfo(mainFid, currentSetting::decryptPrikey);
+            client.setUtxoProvider(CashManager.UTXO_PROVIDER);
+            balanceClientMap.put(sid, client);
+        }
+        if (client.getLastBalance() == null) {
+            Service service = client.serviceById(sid);
+            if (service != null && client.getApiAccount() != null) client.getApiAccount().setService(service);
+        }
+        return client;
+    }
+
+    /** The role {@code client} serves for the main FID (BASE first), or null if none. No network. */
+    public ConnectionRole roleOf(FapiClient client) {
+        if (client == null) return null;
+        if (client == getDefaultFapiClient()) return ConnectionRole.BASE;
+        for (Map.Entry<ConnectionRole, FapiClient> e : homeClientMap.entrySet()) {
+            if (e.getValue() == client) return e.getKey();
+        }
+        return null;
+    }
+
+    /** A live client already on {@code sid} (any role, or one opened for its balance), or null. No network. */
+    public FapiClient cachedClientForSid(String sid) {
+        if (sid == null) return null;
+        java.util.List<FapiClient> candidates = new java.util.ArrayList<>(homeClientMap.values());
+        FapiClient base = getDefaultFapiClient();
+        if (base != null) candidates.add(0, base);
+        for (FapiClient c : candidates) {
+            if (c == null) continue;
+            String own = c.getApiAccount() != null && c.getApiAccount().getProviderId() != null
+                    ? c.getApiAccount().getProviderId() : c.getServiceSid();
+            if (sid.equals(own)) return c;
+        }
+        return balanceClientMap.get(sid);
+    }
+
+
     /**
      * 创建FAPI客户端并持久化ApiProvider和ApiAccount（首次启动用）
      * 使用bootstrapWithResult获取完整的服务发现信息，创建并保存ApiProvider和ApiAccount
      */
-    /**
-     * Pay a service from the main FID once, as auto-recharge would, without
-     * adopting it as one of the app's providers: for a call to a callee whose
-     * CALL service holds too little of my balance (VOICE_SPEC §7.5). The amount
-     * is the service's usual purchase, capped by the recharge limit.
-     * Blocking; the user has confirmed.
-     *
-     * @return the result, or null if the service could not be reached
-     */
-    public com.fc.fc_ajdk.fapi.client.AutoRechargeManager.RechargeResult topUpService(Context context, String url) {
-        if (currentSetting == null || currentConfigure == null) return null;
-        if (currentConfigure.getSymkey() != null) currentSetting.setSymkey(currentConfigure.getSymkey());
-        FudpNode fudpNode = initFudpNode(context);
-        if (fudpNode == null) return null;
-        FapiClient.BootstrapResult r = FapiClient.bootstrapFromUrlWithResult(
-                fudpNode, Service.ServiceType.FAPI_No1_NrC7, url, currentSetting.getSettingMap());
-        if (r == null || r.getClient() == null || r.getService() == null) return null;
-        FapiClient client = r.getClient();
-        Service service = r.getService();
-        Service full = client.serviceById(service.getId());
-        if (full != null) service = full;
-        String mainFid = currentSetting.getMainFid();
-        ApiAccount account = new ApiAccount();
-        account.setId(ApiAccount.makeApiAccountId(service.getId(), mainFid));
-        account.setProviderId(service.getId());
-        account.setUserId(mainFid);
-        account.setUserPubkey(currentSetting.getPubkey());
-        account.setApiUrl(url);
-        account.setService(service);
-        client.setApiAccount(account);
-        client.setAutoRechargeInfo(mainFid, currentSetting::decryptPrikey);
-        client.setUtxoProvider(CashManager.UTXO_PROVIDER);
-        client.cacheServiceForRecharge(service);
-        return client.manualRecharge();
-    }
-
     private FapiClient createFapiClientForUrl(Context context, Service.ServiceType serviceType, String url) {
         try {
             if (currentSetting == null) {
@@ -1512,6 +1549,10 @@ public class ApiCenter {
             }
         }
         homeClientMap.clear();
+        for (FapiClient client : balanceClientMap.values()) {
+            if (client != null) client.close();
+        }
+        balanceClientMap.clear();
         TimberLogger.d(TAG, "Closed all home-appointed clients");
     }
 

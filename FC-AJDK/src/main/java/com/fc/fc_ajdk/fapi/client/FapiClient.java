@@ -1238,6 +1238,9 @@ public class FapiClient implements ApiClient {
                 }
             }
             
+            // An app that reviews every payment is asked instead of paying.
+            if (askInsteadOfPaying(lastBalance, false)) return;
+
             // 检查是否需要自动充值（异步执行，不阻塞当前请求）
             // Guard against infinite recursion: request() -> updateBalance -> checkRecharge -> getServiceInfo -> entityByIds -> request() -> ...
             if (autoRechargeManager != null && autoRechargeManager.isEnabled()
@@ -1349,6 +1352,7 @@ public class FapiClient implements ApiClient {
      * Called when credit is exceeded and the client needs to recharge ASAP.
      */
     public void triggerAutoRecharge() {
+        if (askInsteadOfPaying(lastBalance, true)) return;
         if (autoRechargeManager == null || !autoRechargeManager.isEnabled()) {
             TimberLogger.w(TAG, "Auto-recharge not available or disabled");
             return;
@@ -1370,6 +1374,57 @@ public class FapiClient implements ApiClient {
             });
     }
     
+    /**
+     * Told when a client's balance needs topping up, instead of the client paying by itself.
+     * For apps where the user reviews every payment (the Send TX page): with a listener set,
+     * no client recharges automatically; it calls the listener, at most once per
+     * {@link AutoRechargeManager#ASK_COOLDOWN_MS}, and the app asks the user. Called on the
+     * thread that read the balance; keep it short.
+     */
+    public interface RechargeNeededListener {
+        void onRechargeNeeded(FapiClient client, Long balance);
+    }
+
+    private static volatile RechargeNeededListener rechargeNeededListener;
+
+    public static void setRechargeNeededListener(RechargeNeededListener listener) {
+        rechargeNeededListener = listener;
+    }
+
+    /**
+     * True when the app reviews payments itself (a listener is set): then it is told, if a
+     * recharge is due, and this client pays nothing. {@code force}: due whatever the balance.
+     */
+    private boolean askInsteadOfPaying(Long balance, boolean force) {
+        RechargeNeededListener listener = rechargeNeededListener;
+        if (listener == null) return false;
+        if (autoRechargeManager != null && autoRechargeManager.claimAsk(balance, force)) {
+            try {
+                listener.onRechargeNeeded(this, balance);
+            } catch (Exception e) {
+                TimberLogger.e(TAG, "Recharge-needed listener failed: %s", e.getMessage());
+            }
+        }
+        return true;
+    }
+
+    /**
+     * The client chain requests go through on this one's behalf (its recharge: the service
+     * record, cash selection fallback, broadcast). A DOCK/DISK/CALL server may have no BASE
+     * component; the payment still goes to this service's dealer, which credits it when it
+     * sees the TX on chain. Null: this client itself.
+     */
+    private volatile FapiClient chainClient;
+
+    public void setChainClient(FapiClient chainClient) {
+        this.chainClient = chainClient == this ? null : chainClient;
+    }
+
+    public FapiClient getChainClient() {
+        FapiClient c = chainClient;
+        return c != null ? c : this;
+    }
+
     public String getServicePeerId() {
         return servicePeerId;
     }

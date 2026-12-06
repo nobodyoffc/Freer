@@ -27,6 +27,15 @@ public final class ServicePickerUtils {
         return intent;
     }
 
+    /** As {@link #pickerIntent}, with the field's current value pinned on top when it is a SID. */
+    public static Intent pickerIntent(Context context, String component, String title, String current) {
+        Intent intent = pickerIntent(context, component, title);
+        String sid = com.fc.fc_ajdk.fapi.client.HomeServiceResolver.extractSid(
+                current != null ? current.trim() : null);
+        if (sid != null) intent.putExtra(SetDiskActivity.EXTRA_CURRENT_SID, sid);
+        return intent;
+    }
+
     /** Reads the picked service from the picker result and sets its SID into the target input. */
     public static void applySelectedService(Activity activity, Intent data, EditText target) {
         String json = data.getStringExtra(SetDiskActivity.EXTRA_SELECTED_SERVICE);

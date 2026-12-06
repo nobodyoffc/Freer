@@ -104,6 +104,14 @@ public class TxSender {
      * Gets the current active TxSender instance (for use by activities)
      * @return The current instance, or null if none
      */
+    /** Shown on the confirmation page: what this payment is for. Never put on chain. */
+    private String confirmNote;
+
+    public TxSender withConfirmNote(String note) {
+        this.confirmNote = note;
+        return this;
+    }
+
     public static TxSender getCurrentInstance() {
         return currentInstance;
     }
@@ -387,6 +395,7 @@ public class TxSender {
                     txInfoJson = rawTxInfo.toNiceJson();
                 }
                 intent.putExtra(SendTxActivity.EXTRA_TX_INFO_JSON, txInfoJson);
+                if (confirmNote != null) intent.putExtra(SendTxActivity.EXTRA_NOTE, confirmNote);
                 dismissWaitingDialog(context);
                 context.startActivity(intent);
                 return;

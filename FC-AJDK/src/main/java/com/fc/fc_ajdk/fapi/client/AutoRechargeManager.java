@@ -158,6 +158,25 @@ public class AutoRechargeManager {
         });
     }
     
+    /** How long to wait before asking the user again about the same service. */
+    public static final long ASK_COOLDOWN_MS = 10 * 60_000L;
+    private volatile long lastAskMs = 0;
+
+    /**
+     * For apps that ask the user instead of paying: whether to ask now. Due when the balance is
+     * at or below the recharge threshold (or {@code force}, e.g. the server answered 402), the
+     * price limit has not stopped recharging, and the user was not asked in the last
+     * {@link #ASK_COOLDOWN_MS}. Claims the ask, so concurrent callers ask once.
+     */
+    public synchronized boolean claimAsk(Long currentBalance, boolean force) {
+        if (!enabled || stoppedDueToPriceLimit) return false;
+        if (!force && (currentBalance == null || currentBalance > computeEffectiveThreshold())) return false;
+        long now = System.currentTimeMillis();
+        if (now - lastAskMs < ASK_COOLDOWN_MS) return false;
+        lastAskMs = now;
+        return true;
+    }
+
     /**
      * Recharge so the balance reaches at least the given floor, regardless of
      * the regular threshold. For callers that gate their work on their own
@@ -430,7 +449,7 @@ public class AutoRechargeManager {
             // Fallback to API call if no server-provided cashes
             if (cashList == null || cashList.isEmpty()) {
                 TimberLogger.d(TAG, "No server-provided cashes, trying cashValid API for %.8f FCH", amountFch);
-                cashList = fapiClient.cashValid(myFid, amountFch, null, null, 1, 0);
+                cashList = fapiClient.getChainClient().cashValid(myFid, amountFch, null, null, 1, 0);
             }
 
             if (cashList == null || cashList.isEmpty()) {
@@ -466,7 +485,8 @@ public class AutoRechargeManager {
         }
         
         // 6. 广播交易
-        String txId = fapiClient.broadcastTx(signedTx);
+        FapiClient chain = fapiClient.getChainClient();
+        String txId = chain.broadcastTx(signedTx);
 
         if (txId != null && Hex.isHex32(txId)) {
             // 让钱包立即记账（移除已花费输入、登记找零），
@@ -481,10 +501,10 @@ public class AutoRechargeManager {
             return RechargeResult.success(txId, paymentSatoshi, dealer);
         } else {
             String errorMsg = "Failed to broadcast transaction";
-            if (fapiClient.getLastResponse() != null && fapiClient.getLastResponse().getMessage() != null) {
-                errorMsg = fapiClient.getLastResponse().getMessage();
-            } else if (fapiClient.getLastError() != null) {
-                errorMsg = fapiClient.getLastError();
+            if (chain.getLastResponse() != null && chain.getLastResponse().getMessage() != null) {
+                errorMsg = chain.getLastResponse().getMessage();
+            } else if (chain.getLastError() != null) {
+                errorMsg = chain.getLastError();
             }
             return RechargeResult.failure(errorMsg);
         }
@@ -559,7 +579,7 @@ public class AutoRechargeManager {
         }
         
         try {
-            Map<String, Service> serviceMap = fapiClient.entityByIds(
+            Map<String, Service> serviceMap = fapiClient.getChainClient().entityByIds(
                     IndicesNames.SERVICE, Service.class, List.of(sid));
             
             if (serviceMap != null && serviceMap.containsKey(sid)) {

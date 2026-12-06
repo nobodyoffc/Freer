@@ -187,22 +187,18 @@ public class CallActivity extends AppCompatActivity implements CallManager.Liste
         }
     }
 
-    /** Paying moves the user's money: ask first, and say where it goes. */
+    /**
+     * Paying moves the user's money: the amount dialog says where it goes, and the Send TX
+     * page shows the TX before it is signed (ServiceTopUp).
+     */
     private void confirmTopUp(String relayUrl) {
-        new androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle(R.string.call_top_up)
-                .setMessage(getString(R.string.call_top_up_confirm, relayUrl))
-                .setPositiveButton(R.string.call_top_up, (d, w) -> {
-                    answer.setEnabled(false);
-                    calls.topUp(relayUrl, error -> {
-                        answer.setEnabled(true);
-                        android.widget.Toast.makeText(this, error == null ? getString(R.string.call_top_up_done)
-                                : getString(R.string.call_top_up_failed, error), android.widget.Toast.LENGTH_LONG).show();
-                        if (error == null) finish();
-                    });
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+        String sid = calls.topUpSid();
+        if (sid == null) {
+            android.widget.Toast.makeText(this, getString(R.string.call_top_up_failed, relayUrl),
+                    android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        com.fc.freer.data.ServiceTopUp.start(this, sid, getString(R.string.server_setup_call_label));
     }
 
     /** The peer for a notification: CID or short FID, with its Contacts label. */

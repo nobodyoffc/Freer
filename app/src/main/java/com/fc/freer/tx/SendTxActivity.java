@@ -75,6 +75,8 @@ public class SendTxActivity extends BaseCryptoActivity {
 
     public static final String EXTRA_TX_INFO_JSON = "extra_tx_info_json";
     public static final String EXTRA_RESULT_TXID = "extra_result_txid";
+    /** Optional: what the payment is for, shown above the TX. Shown only, never put on chain. */
+    public static final String EXTRA_NOTE = "extra_note";
 
     @Override
     protected int getLayoutId() {
@@ -89,6 +91,12 @@ public class SendTxActivity extends BaseCryptoActivity {
     @Override
     protected void initializeViews() {
         // Get data from intent
+        String note = getIntent().getStringExtra(EXTRA_NOTE);
+        if (note != null && !note.trim().isEmpty()) {
+            android.widget.TextView noteView = findViewById(R.id.tx_note);
+            noteView.setText(note.trim());
+            noteView.setVisibility(android.view.View.VISIBLE);
+        }
         String rawTxInfoJson = getIntent().getStringExtra(EXTRA_TX_INFO_JSON);
         if(rawTxInfoJson == null){
             ToastUtils.showWarning(this, getString(R.string.the_tx_is_empty));

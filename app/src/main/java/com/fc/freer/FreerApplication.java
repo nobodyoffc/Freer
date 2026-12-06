@@ -108,6 +108,9 @@ public class FreerApplication extends Application {
         // Remember nobodies (published prikeys) learned from any lookup, across restarts
         com.fc.freer.nobody.NobodyUi.install();
 
+        // No server is paid automatically: a low balance asks, and the top-up shows Send TX
+        com.fc.freer.data.RechargeNotifier.install(this);
+
         // Initialize Hawk at the application level (kept for migration purposes)
         Hawk.init(this).build();
         

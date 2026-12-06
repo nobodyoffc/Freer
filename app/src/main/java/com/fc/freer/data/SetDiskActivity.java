@@ -59,6 +59,8 @@ public class SetDiskActivity extends BaseCryptoActivity {
     public static final String EXTRA_TITLE = "title";
     /** Optional: a second component the service must also run (ROAD needs its MAP). */
     public static final String EXTRA_ALSO_COMPONENT = "alsoComponent";
+    /** SID of the server in use for this field: pinned above the choices as a card. */
+    public static final String EXTRA_CURRENT_SID = "currentSid";
 
     /** The service component this picker filters by; DISK unless overridden via {@link #EXTRA_COMPONENT}. */
     private String component() {
@@ -162,8 +164,13 @@ public class SetDiskActivity extends BaseCryptoActivity {
         super.onCreate(savedInstanceState);
         // Session lost (process death while backgrounded): base is redirecting to re-auth.
         if (isSessionRedirected()) return;
-        // Show the currently configured DISK service (sid + url)
-        loadCurrentDiskInfo();
+        // The server in use: given by the caller as a card, else the DISK line as before.
+        String currentSid = getIntent() != null ? getIntent().getStringExtra(EXTRA_CURRENT_SID) : null;
+        if (currentSid != null) {
+            com.fc.freer.utils.ServiceDetailHelper.showCurrentCard(this, currentSid);
+        } else {
+            loadCurrentDiskInfo();
+        }
         // Auto-search on open
         doSearch();
     }

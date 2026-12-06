@@ -1491,13 +1491,6 @@ public class HomeActivity extends AppCompatActivity {
             return;
         }
 
-        // Handle API services change completion
-        if (requestCode == 9998) {
-            // App restart is handled by ApiServicesActivity via FLAG_ACTIVITY_CLEAR_TASK
-            // No special handling needed here
-            return;
-        }
-
         if (resultCode == RESULT_OK) {
             // Give a small delay to ensure FID switching is complete
             new android.os.Handler().postDelayed(() -> {
@@ -1821,7 +1814,7 @@ public class HomeActivity extends AppCompatActivity {
         serverProblemLine = findViewById(R.id.serverProblemLine);
         if (serverProblemLine != null) {
             serverProblemLine.setOnClickListener(v ->
-                    startActivity(new Intent(this, ApiServicesActivity.class)));
+                    startActivity(new Intent(this, com.fc.freer.data.ServerSetupActivity.class)));
         }
         markTalk = dockMark(badgeTalk, TALK);
         markGroup = dockMark(badgeGroup, SQUARE);

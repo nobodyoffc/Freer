@@ -183,7 +183,9 @@ public class CashManager {
             // Small margin on top of the payload: the fee estimate inside
             // getValidCashesForAmount assumes one output, while the recharge TX
             // adds a change output and an OP_RETURN.
-            return cashManager.getValidCashesForAmount(amountFch + 0.001);
+            // Background payments are not reviewed by the user: spend the cashes that destroy
+            // the fewest coin-days, keeping old cashes (and the CD they carry) for the user.
+            return cashManager.getLowCdCashesForAmount(amountFch + 0.001);
         }
 
         @Override
@@ -626,6 +628,53 @@ public class CashManager {
             }
         }
         return null;
+    }
+
+    /**
+     * As {@link #getValidCashesForAmount}, but takes the cashes with the least coin-days first,
+     * so an unattended payment destroys as little CD as it can.
+     */
+    public List<Cash> getLowCdCashesForAmount(double payValue) {
+        if (cashDB == null) return null;
+        long payValueLong = FchUtils.coinToSatoshi(payValue);
+        List<Cash> allCashes = cashDB.getList(null, null, null, false, null, null, false, true);
+        if (allCashes == null || allCashes.isEmpty()) return null;
+
+        FapiClient fc = loadFapiClient();
+        Long bestHeight = (fc != null) ? fc.getBestHeight() : null;
+
+        List<Cash> candidates = new ArrayList<>();
+        for (Cash cash : allCashes) {
+            if (cash.isValid() == null || !cash.isValid()) continue;
+            if (Boolean.TRUE.equals(cash.getConflicted())) continue;
+            if (bestHeight != null && cash.getLockTime() != null
+                    && TxHandler.isLockTimeUnlocked(cash.getLockTime(), bestHeight))
+                continue;
+            candidates.add(cash);
+        }
+        final Long height = bestHeight;
+        candidates.sort(java.util.Comparator.comparingDouble(c -> coinDays(c, height)));
+
+        List<Cash> inputCashes = new ArrayList<>();
+        long totalValue = 0;
+        for (Cash cash : candidates) {
+            inputCashes.add(cash);
+            totalValue += cash.getValue();
+            long fee = TxHandler.calcFee(inputCashes.size(), 1, 0,
+                    TxHandler.DEFAULT_FEE_RATE, false, null);
+            if (totalValue >= (payValueLong + fee)) return inputCashes;
+        }
+        return null;
+    }
+
+    /** Coin-days a cash would destroy now: its own record, else value × age; unknown sorts last. */
+    private static double coinDays(Cash cash, Long bestHeight) {
+        if (bestHeight != null && cash.getBirthHeight() != null && cash.getValue() != null) {
+            long blocks = Math.max(0, bestHeight - cash.getBirthHeight());
+            return FchUtils.satoshiToCoin(cash.getValue()) * blocks / 1440.0;
+        }
+        if (cash.getCd() != null) return cash.getCd();
+        return Double.MAX_VALUE;
     }
 
     /**

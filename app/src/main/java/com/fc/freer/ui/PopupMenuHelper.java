@@ -167,7 +167,6 @@ public class PopupMenuHelper {
     private void setupSettingsMenuItems(View popupView) {
         TextView changePassword = popupView.findViewById(R.id.change_password);
         TextView setCid = popupView.findViewById(R.id.set_cid);
-        TextView setApis = popupView.findViewById(R.id.set_apis);
         TextView setDockDisk = popupView.findViewById(R.id.set_dock_disk);
         TextView setMaster = popupView.findViewById(R.id.set_master);
         TextView backupPrikey = popupView.findViewById(R.id.backup_prikey);
@@ -203,25 +202,6 @@ public class PopupMenuHelper {
             popupWindow.dismiss();
             context.startActivity(new Intent(context, com.fc.freer.home.SetCidActivity.class));
         });
-
-        setApis.setOnClickListener(v -> {
-            popupWindow.dismiss();
-            Intent intent = new Intent(context, com.fc.freer.home.ApiServicesActivity.class);
-            intent.putExtra("FROM_SETTINGS", true);
-            if (context instanceof android.app.Activity) {
-                ((android.app.Activity) context).startActivityForResult(intent, 9998);
-            } else {
-                context.startActivity(intent);
-            }
-        });
-
-        // A multisig FID has no key pair, so it can neither encrypt nor decrypt messages:
-        // DOCK (messaging) and DISK (private storage) registration would be useless for it.
-        if (FidManager.getInstance() != null && FidManager.getInstance().isLiveFidMultisig()) {
-            setDockDisk.setVisibility(View.GONE);
-            View dockDiskDivider = popupView.findViewById(R.id.set_dock_disk_divider);
-            if (dockDiskDivider != null) dockDiskDivider.setVisibility(View.GONE);
-        }
 
         setDockDisk.setOnClickListener(v -> {
             popupWindow.dismiss();
@@ -298,7 +278,7 @@ public class PopupMenuHelper {
         // Settings belong to the main FID. A sub-identity may only name its own CID.
         FidManager fidManager = FidManager.getInstance();
         if (fidManager != null && !fidManager.isLiveFidMain()) {
-            for (TextView item : new TextView[]{changePassword, setApis, setDockDisk, setMaster,
+            for (TextView item : new TextView[]{changePassword, setDockDisk, setMaster,
                     backupPrikey, helpBeginners, security_guidelines, toastMessages, removeMe}) {
                 item.setEnabled(false);
                 item.setAlpha(0.4f);

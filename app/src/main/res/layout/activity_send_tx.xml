@@ -18,6 +18,19 @@
             android:orientation="vertical"
             android:padding="16dp">
 
+            <!-- What the payment is for, from the caller (SendTxActivity.EXTRA_NOTE); not on chain -->
+            <TextView
+                android:id="@+id/tx_note"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                android:padding="10dp"
+                android:background="@drawable/container_outline"
+                android:textColor="?android:attr/textColorPrimary"
+                android:textSize="14sp"
+                android:textIsSelectable="true"
+                android:visibility="gone" />
+
             <LinearLayout
                 android:id="@+id/fragmentContainer"
                 android:layout_width="match_parent"
