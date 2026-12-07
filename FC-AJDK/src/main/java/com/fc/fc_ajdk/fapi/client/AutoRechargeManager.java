@@ -87,7 +87,11 @@ public class AutoRechargeManager {
     private volatile Service cachedService = null;
     private volatile long serviceLoadedMs = 0;
     private static final long SERVICE_CACHE_TTL_MS = 300_000L;  // Service 缓存 5 分钟
-    
+    // A background service-info refresh is running; at most one at a time.
+    private final AtomicBoolean serviceRefreshing = new AtomicBoolean(false);
+    // A service-info lookup has finished at least once (found or not).
+    private volatile boolean serviceLookupDone = false;
+
     // 回调
     private BiConsumer<RechargeResult, String> rechargeCallback;
     
@@ -128,8 +132,8 @@ public class AutoRechargeManager {
             return CompletableFuture.completedFuture(null);
         }
         
-        long effectiveThreshold = computeEffectiveThreshold();
-        if (currentBalance == null || currentBalance > effectiveThreshold) {
+        Long effectiveThreshold = computeEffectiveThreshold();
+        if (effectiveThreshold == null || currentBalance == null || currentBalance > effectiveThreshold) {
             return CompletableFuture.completedFuture(null);
         }
         
@@ -170,9 +174,13 @@ public class AutoRechargeManager {
      */
     public synchronized boolean claimAsk(Long currentBalance, boolean force) {
         if (!enabled || stoppedDueToPriceLimit) return false;
-        if (!force && (currentBalance == null || currentBalance > computeEffectiveThreshold())) return false;
         long now = System.currentTimeMillis();
         if (now - lastAskMs < ASK_COOLDOWN_MS) return false;
+        if (!force) {
+            if (currentBalance == null) return false;
+            Long effectiveThreshold = computeEffectiveThreshold();
+            if (effectiveThreshold == null || currentBalance > effectiveThreshold) return false;
+        }
         lastAskMs = now;
         return true;
     }
@@ -286,9 +294,18 @@ public class AutoRechargeManager {
      * If the service publishes minCredit, threshold = -(minCredit_satoshi / 2),
      * meaning recharge triggers when balance drops to half the negative credit limit.
      * Otherwise falls back to the configured threshold (default 0).
+     *
+     * Never touches the network: it runs on the thread that just got a FAPI response
+     * (and inside {@link #claimAsk}'s lock), so a blocking service lookup there held up
+     * that request and every other caller for up to the request timeout. Uses the cached
+     * service, even when stale, and refreshes it in the background.
+     *
+     * @return null while the first service lookup is still pending: not due yet; the
+     *         next response decides, and a 402 still forces the recharge
      */
-    private long computeEffectiveThreshold() {
-        Service service = getServiceInfo();
+    private Long computeEffectiveThreshold() {
+        Service service = peekServiceInfo();
+        if (service == null && !serviceLookupDone) return null;
         if (service != null && service.getMinCredit() != null && !service.getMinCredit().isEmpty()) {
             try {
                 long minCreditSatoshi = FchUtils.coinToSatoshi(Double.parseDouble(service.getMinCredit()));
@@ -563,7 +580,38 @@ public class AutoRechargeManager {
     /**
      * 获取 Service 信息（带缓存）
      */
+    /**
+     * The cached service without blocking: starts a background refresh when it is missing
+     * or older than {@link #SERVICE_CACHE_TTL_MS}, and returns what is cached meanwhile.
+     */
+    private Service peekServiceInfo() {
+        Service cached = cachedService;
+        if (cached == null || System.currentTimeMillis() - serviceLoadedMs >= SERVICE_CACHE_TTL_MS) {
+            refreshServiceInfoAsync();
+        }
+        return cached;
+    }
+
+    private void refreshServiceInfoAsync() {
+        if (!serviceRefreshing.compareAndSet(false, true)) return;
+        CompletableFuture.runAsync(() -> {
+            try {
+                getServiceInfo();
+            } finally {
+                serviceRefreshing.set(false);
+            }
+        });
+    }
+
     private Service getServiceInfo() {
+        try {
+            return loadServiceInfo();
+        } finally {
+            serviceLookupDone = true;
+        }
+    }
+
+    private Service loadServiceInfo() {
         long now = System.currentTimeMillis();
         
         // 检查缓存

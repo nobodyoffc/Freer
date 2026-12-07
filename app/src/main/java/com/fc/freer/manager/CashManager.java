@@ -1073,10 +1073,11 @@ public class CashManager {
         // raw ES query that reports such a UTXO as valid=true, which would then be selected as a
         // TX input and rejected on broadcast with -26 txn-mempool-conflict. The non-valid
         // (history/sync) path keeps the raw cashSearch since it must surface every cash.
-        if (onlyValid) {
-            return fapiClient.cashValid(fcdsl);
-        }
-        return fapiClient.cashSearch(fcdsl);
+        List<Cash> result = onlyValid ? fapiClient.cashValid(fcdsl) : fapiClient.cashSearch(fcdsl);
+        // "No data found" is an empty page, not a failure: otherwise a sync with nothing
+        // newer on chain is reported as failed and skips the mempool overlay.
+        if (result == null && fapiClient.isDataNoFound()) return new ArrayList<>();
+        return result;
     }
 
     /**
