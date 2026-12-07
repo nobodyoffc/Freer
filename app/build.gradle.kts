@@ -39,8 +39,8 @@ android {
         applicationId = "com.fc.freer"
         minSdk = 28
         targetSdk = 34
-        versionCode = 30600
-        versionName = "3.6.0"
+        versionCode = 30601
+        versionName = "3.6.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
