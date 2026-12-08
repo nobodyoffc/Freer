@@ -544,6 +544,19 @@ public class DataSyncManager {
     }
 
     public boolean downloadData(Hat hat, byte[] prikey, File outputFile, LongConsumer progressCallback) {
+        try {
+            return downloadDataInner(hat, prikey, outputFile, progressCallback);
+        } catch (OutOfMemoryError e) {
+            // A huge transfer on a bad network can exhaust the heap; fail this
+            // download instead of letting the Error kill the app.
+            TimberLogger.e(TAG, "downloadData: out of memory for hatId=%s", hat != null ? hat.getId() : null);
+            if (outputFile != null && outputFile.exists()) outputFile.delete();
+            lastError = context.getString(R.string.dsm_out_of_memory);
+            return false;
+        }
+    }
+
+    private boolean downloadDataInner(Hat hat, byte[] prikey, File outputFile, LongConsumer progressCallback) {
         if (hat == null) {
             lastError = context.getString(R.string.dsm_hat_is_null);
             return false;

@@ -2488,6 +2488,7 @@
     <string name="dsm_download_failed">下载失败：%1$s</string>
     <string name="dsm_data_is_empty">数据为空</string>
     <string name="dsm_hat_is_null">HAT 为空</string>
+    <string name="dsm_out_of_memory">内存不足，无法完成下载。请在网络较好时重试。</string>
     <string name="dsm_no_locations">HAT 中无可用位置或密文 ID</string>
     <string name="dsm_download_all_failed">无法从任何密文来源下载</string>
     <string name="dsm_file_does_not_exist">文件不存在</string>

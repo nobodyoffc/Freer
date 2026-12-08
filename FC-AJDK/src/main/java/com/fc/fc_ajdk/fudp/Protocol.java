@@ -1651,16 +1651,13 @@ public class Protocol {
                 try {
                     stream.onDataReceived(streamFrame.getOffset(), streamFrame.getData(), streamFrame.isFin());
                 } catch (com.fc.fc_ajdk.fudp.stream.FlowControlViolationException e) {
-                    TimberLogger.w(TAG, "[Protocol] Flow control violation on connection %d from peer %s: %s",
-                            conn.getConnectionId(), conn.getPeerId(), e.getMessage());
-                    try {
-                        close(conn.getConnectionId(),
-                                ConnectionCloseFrame.FLOW_CONTROL_ERROR, "Stream buffer overflow");
-                    } catch (IOException ignored) {
-                        // Best-effort close
-                    }
-                    connectionManager.removeConnection(conn.getConnectionId());
-                    replayProtection.removeConnection(conn.getConnectionId());
+                    // Too much data buffered behind a gap: this stream's message can't
+                    // complete. Drop only this stream (freeing its buffer; later frames
+                    // for it are dropped on arrival) and keep the connection, which
+                    // carries every other request and service to this peer.
+                    TimberLogger.w(TAG, "[Protocol] Dropping stream %d on connection %d from peer %s: %s",
+                            streamFrame.getStreamId(), conn.getConnectionId(), conn.getPeerId(), e.getMessage());
+                    conn.getStreamManager().retireStream(streamFrame.getStreamId());
                 }
             }
 

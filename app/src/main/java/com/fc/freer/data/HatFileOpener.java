@@ -197,10 +197,24 @@ public class HatFileOpener {
             dataDir.mkdirs();
             File localFile = new File(dataDir, hat.getId());
 
-            boolean success = dataSyncManager.downloadData(hat, prikey, localFile,
-                    observer == null ? null : bytes -> runOnUi(() -> {
-                        if (!handle.isCancelled()) observer.onProgress(bytes);
-                    }));
+            boolean ok;
+            String failure = null;
+            try {
+                ok = dataSyncManager.downloadData(hat, prikey, localFile,
+                        observer == null ? null : bytes -> runOnUi(() -> {
+                            if (!handle.isCancelled()) observer.onProgress(bytes);
+                        }));
+            } catch (Throwable t) {
+                // Never let a failed download crash the app (e.g. OutOfMemoryError
+                // on a large file over a bad network): report it like any failure.
+                TimberLogger.e(TAG, "Download crashed for hat %s: %s", hat.getId(), t);
+                ok = false;
+                failure = t instanceof OutOfMemoryError
+                        ? activity.getString(R.string.dsm_out_of_memory)
+                        : t.getClass().getSimpleName() + ": " + t.getMessage();
+            }
+            boolean success = ok;
+            String error = failure != null ? failure : dataSyncManager.getLastError();
             if (success) {
                 hatManager.addHatLocation(hat.getId(), "local://" + localFile.getAbsolutePath());
                 hatManager.commit();
@@ -219,10 +233,10 @@ public class HatFileOpener {
                     }
                 } else {
                     if (observer != null) {
-                        observer.onFinished(false, dataSyncManager.getLastError());
+                        observer.onFinished(false, error);
                     } else {
                         ToastUtils.showError(activity,
-                                activity.getString(R.string.download_failed, dataSyncManager.getLastError()));
+                                activity.getString(R.string.download_failed, error));
                     }
                 }
             });

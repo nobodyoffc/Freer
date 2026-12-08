@@ -2573,6 +2573,7 @@
     <string name="dsm_download_failed">Download failed: %1$s</string>
     <string name="dsm_data_is_empty">Data is empty</string>
     <string name="dsm_hat_is_null">HAT is null</string>
+    <string name="dsm_out_of_memory">Not enough memory to finish this download. Try again on a better network.</string>
     <string name="dsm_no_locations">No locations or cipherIds available in HAT</string>
     <string name="dsm_download_all_failed">Failed to download from any cipher source</string>
     <string name="dsm_file_does_not_exist">File does not exist</string>
