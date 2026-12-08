@@ -13,7 +13,6 @@ import android.widget.ScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import com.fc.freer.FreerApplication;
 import com.fc.freer.BaseCryptoActivity;
 import com.fc.freer.tx.CreateTxActivity;
 import com.fc.freer.utils.ToastUtils;
@@ -51,7 +50,11 @@ public class CashActivity extends BaseCryptoActivity {
     private CashCardContainer cashCardContainer;
     protected CashManager cashManager;
 
-    private final int pageSize = Math.min(FreerApplication.DEFAULT_PAGE_SIZE, FreerApplication.MAX_CONTAINER_SIZE);
+    // Larger than the app-wide defaults (10 / 40): selection lives in the cards,
+    // so the window must hold as many cash as Send and Reorganize accept.
+    private static final int MAX_SELECTABLE_CASH = 200;
+    private static final int CASH_WINDOW_SIZE = MAX_SELECTABLE_CASH;
+    private final int pageSize = 100;
     private ImageButton moreButton;
     private ImageButton loadMoreButton;
     private Button reorganizeButton;
@@ -233,6 +236,11 @@ public class CashActivity extends BaseCryptoActivity {
         executeInBackground(getString(R.string.loading), () -> {
             // Limit initial load to MAX_ITEM_SIZE_IN_A_WINDOW to prevent crashes
             cashManager.loadNewerCashFromAPI(this);
+            // Fill a thin local store (e.g. a master or watched FID synced only once)
+            // from chain, so the first page isn't stuck at what was stored before.
+            if (cashManager.getCashDBSize() < pageSize && cashManager.mayHaveMoreEarlierOnChain()) {
+                cashManager.loadEarlierCashFromAPI(this);
+            }
             return cashManager.getPaginatedCashes(pageSize, null, true);
         }, this::showItemList);
     }
@@ -257,7 +265,8 @@ public class CashActivity extends BaseCryptoActivity {
 
             // Check if there might be more data
             hasMoreData = newList.size() == pageSize;
-            hasMoreEarlierData = hasMoreData;
+            // A short local page doesn't mean the end: older cash may still be on chain
+            hasMoreEarlierData = hasMoreData || cashManager.mayHaveMoreEarlierOnChain();
 
         } else {
             // No data available
@@ -294,6 +303,12 @@ public class CashActivity extends BaseCryptoActivity {
         // Set up selection change listener
         cashCardContainer.setOnCashListChangedListener(updatedCashList -> {
             updateUI();
+        });
+
+        // Re-sum count / F / CD whenever a box is ticked or unticked
+        cashCardContainer.setOnSelectionChangedListener(() -> {
+            updateSummaryCard();
+            updateSelectAllCheckBoxState();
         });
 
         // Set up cash viewed listener to update database when cash is marked as not new
@@ -455,7 +470,7 @@ public class CashActivity extends BaseCryptoActivity {
 
                 // Add newer items to the beginning of the container with boundary indicator
                 // This will handle removing old items from the end if needed
-                cashCardContainer.addCashCardsToBeginningWithBottomRemoval(newerItems, FreerApplication.MAX_CONTAINER_SIZE);
+                cashCardContainer.addCashCardsToBeginningWithBottomRemoval(newerItems, CASH_WINDOW_SIZE);
 
                 // Sync the activity's cashList with the container's list
                 cashList.clear();
@@ -517,7 +532,7 @@ public class CashActivity extends BaseCryptoActivity {
             if (moreItems != null && !moreItems.isEmpty()) {
                 // Add older items to the end of the container with boundary indicator
                 // This will handle removing old items from the beginning if needed
-                cashCardContainer.addCashCardsToEndWithTopRemoval(moreItems, FreerApplication.MAX_CONTAINER_SIZE);
+                cashCardContainer.addCashCardsToEndWithTopRemoval(moreItems, CASH_WINDOW_SIZE);
 
                 // Sync the activity's cashList with the container's list
                 cashList.clear();
@@ -529,7 +544,7 @@ public class CashActivity extends BaseCryptoActivity {
                 }
 
                 TimberLogger.i(TAG, "Loaded %d cash items, window size: %d/%d",
-                    moreItems.size(), cashList.size(), FreerApplication.MAX_CONTAINER_SIZE);
+                    moreItems.size(), cashList.size(), CASH_WINDOW_SIZE);
                 ToastUtils.makeText(this, getString(R.string.loaded_newer_cash_from_local_db,moreItems.size() ));
 
                 // Reset sort state to default when loading more items
@@ -537,7 +552,7 @@ public class CashActivity extends BaseCryptoActivity {
                 currentSortType = SortType.FCH;
                 setDefaultSortColors();
 
-                hasMoreEarlierData = moreItems.size() >= pageSize;
+                hasMoreEarlierData = moreItems.size() >= pageSize || cashManager.mayHaveMoreEarlierOnChain();
 
                 // Update UI
                 updateUI();
@@ -743,7 +758,7 @@ public class CashActivity extends BaseCryptoActivity {
                 return;
             }
             
-            if (selectedCashes.size() > 200) {
+            if (selectedCashes.size() > MAX_SELECTABLE_CASH) {
                 ToastUtils.makeText(this, R.string.too_many_cash_selected);
                 return;
             }
@@ -769,7 +784,7 @@ public class CashActivity extends BaseCryptoActivity {
                     return;
                 }
                 
-                if (chosenObjects.size() > 200) {
+                if (chosenObjects.size() > MAX_SELECTABLE_CASH) {
                     ToastUtils.makeText(this, R.string.too_many_cash_selected);
                     return;
                 }
@@ -788,7 +803,7 @@ public class CashActivity extends BaseCryptoActivity {
             }
 
             // Normal send mode - validate selection
-            if (chosenObjects.size() > 200) {
+            if (chosenObjects.size() > MAX_SELECTABLE_CASH) {
                 ToastUtils.makeText(this, R.string.too_many_cash_selected);
                 return;
             }

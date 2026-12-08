@@ -46,6 +46,9 @@ public class CashCardContainer {
     private List<String> menuItems;
     private OnMenuItemClickListener onMenuItemClickListener;
     private OnCashViewedListener onCashViewedListener;
+    private Runnable onSelectionChangedListener;
+    // Set while checking many boxes at once, so listeners hear one change, not one per box
+    private boolean batchingSelection = false;
     private android.widget.ScrollView scrollView;
 
     public interface OnCashListChangedListener {
@@ -88,6 +91,17 @@ public class CashCardContainer {
 
     public void setOnCashListChangedListener(OnCashListChangedListener listener) {
         this.onCashListChangedListener = listener;
+    }
+
+    /** Called whenever a checkbox is ticked or unticked (once per batch for select-all). */
+    public void setOnSelectionChangedListener(Runnable listener) {
+        this.onSelectionChangedListener = listener;
+    }
+
+    private void notifySelectionChanged() {
+        if (!batchingSelection && onSelectionChangedListener != null) {
+            onSelectionChangedListener.run();
+        }
     }
 
     public void setOnMenuItemClickListener(OnMenuItemClickListener listener) {
@@ -145,6 +159,7 @@ public class CashCardContainer {
                 checkBox.setVisibility(VISIBLE);
                 // Disable checkbox if cash is conflicted
                 checkBox.setEnabled(!isConflicted);
+                checkBox.setOnCheckedChangeListener((buttonView, isChecked) -> notifySelectionChanged());
                 checkBoxes.add(checkBox);
                 break;
             default:
@@ -590,7 +605,7 @@ public class CashCardContainer {
                 RadioButton radio = cardView.findViewById(R.id.cash_radio);
                 radio.setVisibility(VISIBLE);
                 // Disable radio button if cash is conflicted
-                radio.setEnabled(Boolean.FALSE.equals(cash.getConflicted()));
+                radio.setEnabled(!Boolean.TRUE.equals(cash.getConflicted()));
                 radio.setOnCheckedChangeListener((buttonView, isChecked) -> {
                     if (isChecked) {
                         // Uncheck all other checkboxes
@@ -606,7 +621,8 @@ public class CashCardContainer {
                 checkBox = cardView.findViewById(R.id.cash_checkbox);
                 checkBox.setVisibility(VISIBLE);
                 // Disable checkbox if cash is conflicted
-                checkBox.setEnabled(Boolean.FALSE.equals(cash.getConflicted()));
+                checkBox.setEnabled(!Boolean.TRUE.equals(cash.getConflicted()));
+                checkBox.setOnCheckedChangeListener((buttonView, isChecked) -> notifySelectionChanged());
                 // Note: checkBox is added to checkBoxes at the correct position below
                 // (checkBoxes.add(position, checkBox)) to stay aligned with cashList.
                 break;
@@ -765,12 +781,18 @@ public class CashCardContainer {
         if (chooseMode != ChooseMode.CHOOSE_MULTI || ids == null || ids.isEmpty()) {
             return;
         }
-        for (int i = 0; i < checkBoxes.size() && i < cashList.size(); i++) {
-            CompoundButton checkBox = checkBoxes.get(i);
-            if (checkBox.isEnabled() && ids.contains(cashList.get(i).getId())) {
-                checkBox.setChecked(true);
+        batchingSelection = true;
+        try {
+            for (int i = 0; i < checkBoxes.size() && i < cashList.size(); i++) {
+                CompoundButton checkBox = checkBoxes.get(i);
+                if (checkBox.isEnabled() && ids.contains(cashList.get(i).getId())) {
+                    checkBox.setChecked(true);
+                }
             }
+        } finally {
+            batchingSelection = false;
         }
+        notifySelectionChanged();
     }
 
     public List<Cash> getCashList() {
@@ -782,9 +804,16 @@ public class CashCardContainer {
             return; // Do nothing for non-checkbox modes or single choice mode
         }
 
-        for (CompoundButton checkBox : checkBoxes) {
-            checkBox.setChecked(selected);
+        batchingSelection = true;
+        try {
+            for (CompoundButton checkBox : checkBoxes) {
+                // Conflicted (disabled) cash can't be spent: never tick it
+                checkBox.setChecked(selected && checkBox.isEnabled());
+            }
+        } finally {
+            batchingSelection = false;
         }
+        notifySelectionChanged();
     }
 
     public boolean areAllSelected() {

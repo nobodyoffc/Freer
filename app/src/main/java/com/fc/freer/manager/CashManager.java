@@ -921,7 +921,7 @@ public class CashManager {
     /**
      * Fetches all valid cash for the mainFid from the API using pagination.
      * Creates an FCDSL query with terms 'valid=true' and equals 'owner=mainFid'.
-     * Uses pagination with size=200 to fetch all results.
+     * Fetches up to CASH_REQUEST_PAGE_COUNT pages of CASH_REQUEST_SIZE per call.
      *
      * @param context   Activity context for dialog operations
      * @param last      Starting point for pagination, null to fetch from beginning
@@ -929,6 +929,11 @@ public class CashManager {
      * @param timeAsc   Sort in time ascending order
      * @return List of all valid Cash objects, or null if failed
      */
+    // Cash-specific: the app-wide request size (10 x 1 page) left a FID synced once
+    // with only 10 cashes, and the Cash page can now hold and select 200.
+    private static final int CASH_REQUEST_SIZE = 100;
+    private static final int CASH_REQUEST_PAGE_COUNT = 2;
+
     private List<Cash> fetchAllCash(Context context, List<String> last, boolean onlyValid, boolean timeAsc) {
         FapiClient fapiClient = loadFapiClient();
 
@@ -944,7 +949,7 @@ public class CashManager {
         }
 
         List<Cash> allCashList = new ArrayList<>();
-        final int pageSize = FreerApplication.DEFAULT_REQUEST_SIZE;
+        final int pageSize = CASH_REQUEST_SIZE;
         int pageCount = 0;
 
         TimberLogger.i(TAG, "Starting to fetch all valid cash for mainFid: %s, starting from: %s", liveFid, last);
@@ -1007,7 +1012,7 @@ public class CashManager {
             }
 
             // Safety check to prevent infinite loops
-            if (pageCount >= FreerApplication.DEFAULT_REQUEST_PAGE_COUNT) {
+            if (pageCount >= CASH_REQUEST_PAGE_COUNT) {
 
                 if(onlyValid && !timeAsc)
                     saveStateHasMoreEarlier(Boolean.TRUE);
@@ -1945,6 +1950,11 @@ public class CashManager {
 
     private void saveStateHasMoreEarlier(Boolean hasMore) {
         cashDB.putState(DatabaseManager.HAS_MORE_EARLIER,String.valueOf(hasMore));
+    }
+
+    /** False only once the server has said there is no earlier valid cash to fetch. */
+    public boolean mayHaveMoreEarlierOnChain() {
+        return !Boolean.FALSE.equals(getStateHasMoreEarlier());
     }
 
     private Boolean getStateHasMoreEarlier() {
