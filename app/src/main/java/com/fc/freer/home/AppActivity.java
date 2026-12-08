@@ -43,6 +43,13 @@ public class AppActivity extends ConstructActivity<App> {
     @Override protected Class<?> createActivity() { return CreateAppActivity.class; }
 
     @Override
+    protected void bindDownload(RowViews v, App r) {
+        if (AppDownloads.sources(r).isEmpty()) return;
+        v.download.setVisibility(android.view.View.VISIBLE);
+        v.download.setOnClickListener(x -> AppDownloads.start(this, r));
+    }
+
+    @Override
     protected Intent updateIntent(App r) {
         return new Intent(this, UpdateAppActivity.class).putExtra(UpdateAppActivity.EXTRA_APP_JSON, json(r));
     }

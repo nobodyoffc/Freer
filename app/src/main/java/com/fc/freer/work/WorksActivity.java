@@ -481,6 +481,13 @@ public class WorksActivity extends RecordListActivity<WorksActivity.Row> {
             TokenLogoManager.getInstance(this).loadCover(work.getCover(), sizePx, download, show);
         }
 
+        // A published Video plays from its ▶; the rest of the row opens it without playing.
+        if (kind == WorkKind.VIDEO && row.draft == null && !pick && !selecting
+                && work.getDid() != null && work.getDid().toLowerCase(Locale.ROOT).matches("[0-9a-f]{64}")) {
+            v.play.setVisibility(View.VISIBLE);
+            v.play.setOnClickListener(x -> openWork(row, true));
+        }
+
         // A bookmark on every published row but the Favorites tab's own, which has the drag
         // handle there instead.
         boolean bookmark = !pick && !selecting && row.draft == null && row.favorite == null;
@@ -508,6 +515,11 @@ public class WorksActivity extends RecordListActivity<WorksActivity.Row> {
             finishWith(row.work.getId());
             return;
         }
+        openWork(row, false);
+    }
+
+    /** Opens a published row's detail page; with {@code play}, a Video starts at once. */
+    private void openWork(Row row, boolean play) {
         if (row.followed != null && row.followed.isUnread()) {
             String id = row.work.getId();
             new Thread(() -> new WorkStore(fid).markRead(kind, id)).start();
@@ -515,6 +527,7 @@ public class WorksActivity extends RecordListActivity<WorksActivity.Row> {
         Intent intent = new Intent(this, WorkDetailActivity.class);
         intent.putExtra(WorkKind.EXTRA, kind.name());
         intent.putExtra(WorkDetailActivity.EXTRA_WORK, JsonUtils.toJson(row.work));
+        if (play) intent.putExtra(WorkDetailActivity.EXTRA_PLAY, true);
         detailLauncher.launch(intent);
     }
 

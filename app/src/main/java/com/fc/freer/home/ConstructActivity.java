@@ -655,6 +655,11 @@ public abstract class ConstructActivity<T extends FcEntity> extends RecordListAc
         }
         boolean bookmark = row.favorite == null && tab != DRAFTS && tab != HIDDEN;
         FavoriteButtons.bind(v.favorite, bookmark ? favoriteKind() : null, r.getId(), onChain, r);
+        bindDownload(v, r);
+    }
+
+    /** Shows a row's download icon when the kind has files to download (Apps do). */
+    protected void bindDownload(RowViews v, T r) {
     }
 
     private String changeLabel(ConstructFollowing.FollowedRecord followed) {

@@ -3463,4 +3463,10 @@
     <string name="chat_new_messages_jump">↓ %d new</string>
     <string name="chat_new_messages_jump_many">↓ %d+ new</string>
     <string name="advanced_pay_link">Advanced…</string>
+    <string name="record_play">Play</string>
+    <string name="app_download_choose">Download which file?</string>
+    <string name="app_download_none">This App lists no file to download</string>
+    <string name="app_download_link_mismatch">The file at the link is not the one the App names</string>
+    <string name="download_progress_known">%1$s / %2$s · %3$d%% · %4$s/s</string>
+    <string name="download_progress_unknown">%1$s · %2$s/s</string>
 </resources>

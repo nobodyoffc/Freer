@@ -66,6 +66,17 @@
                 android:textColor="@color/hint"
                 android:textSize="13sp" />
 
+            <!-- A Text's or Video's download progress, under the status line while fetching. -->
+            <ProgressBar
+                android:id="@+id/work_progress"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:indeterminate="true"
+                android:max="1000"
+                android:visibility="gone" />
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

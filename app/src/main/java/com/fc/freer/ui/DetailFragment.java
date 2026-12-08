@@ -1319,13 +1319,17 @@ public class DetailFragment extends Fragment {
                     + (currentEntity != null && currentEntity.getId() != null ? " " + currentEntity.getId() : "")
                 : null;
 
-        WaitingDialog waitingDialog = new WaitingDialog(requireContext(), getString(R.string.downloading_data));
-        waitingDialog.show();
+        DownloadProgressDialog progress = new DownloadProgressDialog(requireActivity(),
+                hatName != null ? hatName : did);
+        progress.show();
 
         new Thread(() -> {
-            Hat hat = dataSyncManager.downloadByDid(did, hatName, hatDesc);
-            requireActivity().runOnUiThread(() -> {
-                waitingDialog.dismiss();
+            Hat hat = dataSyncManager.downloadByDid(did, hatName, hatDesc, progress);
+            android.app.Activity activity = getActivity();
+            if (activity == null || !isAdded()) return;
+            activity.runOnUiThread(() -> {
+                if (!isAdded()) return;
+                progress.dismiss();
                 if (hat != null) {
                     ToastUtils.makeText(requireContext(), getString(R.string.download_successful));
                     Intent intent = new Intent(requireContext(), HatDetailActivity.class);
@@ -1343,7 +1347,7 @@ public class DetailFragment extends Fragment {
      * The file name at the end of a download link (e.g. .../releases/download/v3.6.1/Freer-3.6.1.apk
      * gives Freer-3.6.1.apk), or null when the link has no usable file name.
      */
-    static String fileNameFromLink(String link) {
+    public static String fileNameFromLink(String link) {
         if (link == null || link.isEmpty()) return null;
         String name;
         try {

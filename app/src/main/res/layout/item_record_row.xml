@@ -46,6 +46,19 @@
                 android:padding="4dp"
                 android:src="@drawable/ic_arrow_top_right"
                 android:visibility="gone" />
+
+            <!-- A Video's play mark: tapped, the Video opens and plays. -->
+            <ImageView
+                android:id="@+id/record_play"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_record_play"
+                android:contentDescription="@string/record_play"
+                android:padding="6dp"
+                android:src="@drawable/ic_play"
+                android:visibility="gone"
+                app:tint="@android:color/white" />
         </FrameLayout>
 
         <LinearLayout
@@ -110,6 +123,12 @@
                 style="@style/RecordRowIcon"
                 android:contentDescription="@string/rate"
                 android:src="@drawable/ic_good" />
+
+            <ImageButton
+                android:id="@+id/record_action_download"
+                style="@style/RecordRowIcon"
+                android:contentDescription="@string/download"
+                android:src="@drawable/ic_download" />
 
             <ImageButton
                 android:id="@+id/record_favorite"

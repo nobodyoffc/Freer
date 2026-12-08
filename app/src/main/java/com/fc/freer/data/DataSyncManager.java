@@ -456,16 +456,45 @@ public class DataSyncManager {
     }
     
     /**
-     * Downloads public, content-addressed bytes (e.g. a FEIP24 Image) by DID: first from each
-     * DISK its {@code locas} name ({@code (sid)…} or {@code fudp://…}), then from the default
-     * DISK. Kept only if the bytes hash back to {@code did} and fit {@code maxBytes}; a server
+     * Downloads public, content-addressed bytes (e.g. a FEIP24 Image) by DID: first from this
+     * FID's current DISK, then from each DISK its {@code locas} name ({@code (sid)…} or
+     * {@code fudp://…}). Kept only if the bytes hash back to {@code did} and fit {@code maxBytes}; a server
      * named in a public record is untrusted.
      *
      * @return true when {@code outputFile} holds the verified bytes
      */
     public boolean downloadVerified(String did, List<String> locas, File outputFile, long maxBytes) {
+        return downloadVerified(did, locas, outputFile, maxBytes, null);
+    }
+
+    /**
+     * A download's progress: bytes received so far, and, when a server reports it before
+     * sending, the file's size. Passing one costs a small size query per server tried.
+     */
+    public interface TransferProgress extends LongConsumer {
+        /** The file's size in bytes, known before its bytes arrive. */
+        void onTotal(long totalBytes);
+    }
+
+    /** Asks {@code client} for {@code did}'s size and reports it, when progress wants it. */
+    private static void reportTotal(FapiClient client, String did, LongConsumer progress) {
+        if (!(progress instanceof TransferProgress)) return;
+        try {
+            DiskItem info = client.diskCheck(did);
+            if (info != null && info.getSize() != null && info.getSize() > 0) {
+                ((TransferProgress) progress).onTotal(info.getSize());
+            }
+        } catch (Exception e) {
+            TimberLogger.w(TAG, "reportTotal: diskCheck(%s) failed: %s", did, e.getMessage());
+        }
+    }
+
+    public boolean downloadVerified(String did, List<String> locas, File outputFile, long maxBytes,
+                                    LongConsumer progress) {
         if (did == null || !did.matches("[0-9a-fA-F]{64}") || outputFile == null) return false;
         List<FapiClient> clients = new ArrayList<>();
+        FapiClient defaultClient = getFapiClient();
+        if (defaultClient != null) clients.add(defaultClient);
         if (locas != null) {
             for (String loca : locas) {
                 if (loca == null) continue;
@@ -478,11 +507,10 @@ public class DataSyncManager {
                 }
             }
         }
-        FapiClient defaultClient = getFapiClient();
-        if (defaultClient != null && !clients.contains(defaultClient)) clients.add(defaultClient);
         for (FapiClient c : clients) {
             try {
-                if (c.diskGet(did, outputFile) == null) continue;
+                reportTotal(c, did, progress);
+                if (c.diskGet(did, outputFile, progress) == null) continue;
                 if (outputFile.length() > maxBytes
                         || !did.equalsIgnoreCase(Hex.toHex(Hash.sha256x2Bytes(outputFile)))) {
                     TimberLogger.w(TAG, "downloadVerified: %s from %s is too large or other bytes", did, c.getServerUrl());
@@ -533,6 +561,7 @@ public class DataSyncManager {
             if (clientForLoca == null) continue;
             String did = hat.getId();
             try {
+                reportTotal(clientForLoca, did, progressCallback);
                 DiskItem downloadResult = clientForLoca.diskGet(did, outputFile, progressCallback);
                 if (downloadResult != null) {
                     // Direct locations are untrusted (e.g. a public DISK server serving an
@@ -937,13 +966,63 @@ public class DataSyncManager {
      * @return the raw HAT (committed) on success, or null on failure (see {@link #getLastError()})
      */
     public Hat downloadByDid(String did, String name, String desc) {
+        return downloadByDid(did, name, desc, null);
+    }
+
+    public Hat downloadByDid(String did, String name, String desc, LongConsumer progress) {
         if (did == null || did.isEmpty()) {
             lastError = context.getString(R.string.dsm_hat_is_null);
             return null;
         }
 
-        // Reuse an existing HAT for this DID if present; otherwise create a raw HAT that
-        // references the source object's details.
+        Hat hat = hatForDid(did, name, desc);
+
+        // Put the current DISK first so downloadData() tries it before any other location.
+        // Prefer a stable (sid) location; fall back to the fudp:// endpoint.
+        String diskLoca;
+        String diskSid = getDefaultDiskServiceSid();
+        if (diskSid != null && !diskSid.isEmpty()) {
+            diskLoca = SID_LOCATION_PREFIX + diskSid;
+        } else {
+            diskLoca = getDefaultDiskEndpointUrl();
+        }
+        if (diskLoca != null) {
+            List<String> locas = hat.getLocas();
+            if (locas == null) locas = new ArrayList<>();
+            else locas = new ArrayList<>(locas);
+            locas.remove(diskLoca);
+            locas.add(0, diskLoca);
+            hat.setLocas(locas);
+        }
+        hatManager.updateHat(hat);
+        hatManager.commit();
+
+        File outputFile = new File(context.getFilesDir(), "data/" + did);
+        if (outputFile.getParentFile() != null) {
+            outputFile.getParentFile().mkdirs();
+        }
+
+        // Public documents are unencrypted and content-addressed, so no private key is needed;
+        // downloadData() verifies the downloaded bytes hash back to the DID.
+        boolean success = downloadData(hat, null, outputFile, progress);
+        if (!success) {
+            if (outputFile.exists()) outputFile.delete();
+            return null;
+        }
+
+        // Record the local location so HatDetailActivity can open/play the file.
+        hat.setSize(outputFile.length());
+        hatManager.updateHat(hat);
+        hatManager.addHatLocation(hat.getId(), "local://" + outputFile.getAbsolutePath());
+        hatManager.commit();
+        return hat;
+    }
+
+    /**
+     * The HAT for a DID: an existing one (named now if it had no name of its own), or a new
+     * raw HAT that references the source object's details. Not committed.
+     */
+    private Hat hatForDid(String did, String name, String desc) {
         Hat hat = hatManager.getHatById(did);
         if (hat == null) {
             hat = new Hat();
@@ -959,40 +1038,87 @@ public class DataSyncManager {
             // An unnamed HAT would be saved and shared under its DID; give it the name.
             hat.setName(name);
         }
+        return hat;
+    }
 
-        // Ensure the HAT carries a DISK location so downloadData() can resolve the server.
-        // Prefer a stable (sid) location; fall back to the fudp:// endpoint.
-        String diskLoca;
-        String diskSid = getDefaultDiskServiceSid();
-        if (diskSid != null && !diskSid.isEmpty()) {
-            diskLoca = SID_LOCATION_PREFIX + diskSid;
-        } else {
-            diskLoca = getDefaultDiskEndpointUrl();
-        }
-        if (diskLoca != null) {
-            List<String> locas = hat.getLocas();
-            if (locas == null) locas = new ArrayList<>();
-            if (!locas.contains(diskLoca)) locas.add(diskLoca);
-            hat.setLocas(locas);
-        }
-        hatManager.updateHat(hat);
-        hatManager.commit();
-
-        File outputFile = new File(context.getFilesDir(), "data/" + did);
-        if (outputFile.getParentFile() != null) {
-            outputFile.getParentFile().mkdirs();
-        }
-
-        // Public documents are unencrypted and content-addressed, so no private key is needed;
-        // downloadData() verifies the downloaded bytes hash back to the DID.
-        boolean success = downloadData(hat, null, outputFile);
-        if (!success) {
-            if (outputFile.exists()) outputFile.delete();
+    /**
+     * Downloads a public document from an http(s) link, for when no DISK has it, and keeps it
+     * like {@link #downloadByDid} does: only when its bytes hash back to {@code did}, since
+     * the link comes from an untrusted record.
+     *
+     * @return the raw HAT (committed) on success, or null on failure (see {@link #getLastError()})
+     */
+    public Hat downloadByLink(String did, String link, String name, String desc, LongConsumer progress) {
+        if (did == null || !did.matches("[0-9a-fA-F]{64}")) {
+            lastError = context.getString(R.string.dsm_hat_is_null);
             return null;
         }
+        String lower = link == null ? "" : link.trim().toLowerCase(java.util.Locale.ROOT);
+        if (!lower.startsWith("https://") && !lower.startsWith("http://")) {
+            lastError = "not an http(s) link";
+            return null;
+        }
+        did = did.toLowerCase(java.util.Locale.ROOT);
+        File outputFile = new File(context.getFilesDir(), "data/" + did);
+        if (outputFile.getParentFile() != null) outputFile.getParentFile().mkdirs();
+        File partFile = new File(outputFile.getPath() + ".part");
+        java.net.HttpURLConnection conn = null;
+        try {
+            java.net.URL url = new java.net.URL(link.trim());
+            // Follow redirects by hand: HttpURLConnection will not cross http → https.
+            for (int hops = 0; ; hops++) {
+                conn = (java.net.HttpURLConnection) url.openConnection();
+                conn.setConnectTimeout(15_000);
+                conn.setReadTimeout(60_000);
+                conn.setInstanceFollowRedirects(false);
+                int code = conn.getResponseCode();
+                if (code >= 300 && code < 400 && hops < 5) {
+                    String location = conn.getHeaderField("Location");
+                    conn.disconnect();
+                    conn = null;
+                    if (location == null) throw new java.io.IOException("redirect without Location");
+                    url = new java.net.URL(url, location);
+                    String scheme = url.getProtocol();
+                    if (!"https".equals(scheme) && !"http".equals(scheme)) {
+                        throw new java.io.IOException("redirect to " + scheme);
+                    }
+                    continue;
+                }
+                if (code != java.net.HttpURLConnection.HTTP_OK) throw new java.io.IOException("HTTP " + code);
+                break;
+            }
+            long length = conn.getContentLengthLong();
+            if (length > 0 && progress instanceof TransferProgress) ((TransferProgress) progress).onTotal(length);
+            try (java.io.InputStream in = conn.getInputStream();
+                 FileOutputStream out = new FileOutputStream(partFile)) {
+                byte[] buffer = new byte[64 * 1024];
+                long received = 0;
+                int n;
+                while ((n = in.read(buffer)) != -1) {
+                    out.write(buffer, 0, n);
+                    received += n;
+                    if (progress != null) progress.accept(received);
+                }
+            }
+            if (!did.equalsIgnoreCase(Hex.toHex(Hash.sha256x2Bytes(partFile)))) {
+                TimberLogger.w(TAG, "downloadByLink: %s from %s is other bytes", did, link);
+                lastError = context.getString(R.string.app_download_link_mismatch);
+                return null;
+            }
+            if (outputFile.exists()) outputFile.delete();
+            if (!partFile.renameTo(outputFile)) throw new java.io.IOException("cannot keep the file");
+        } catch (Exception e) {
+            TimberLogger.w(TAG, "downloadByLink: %s failed: %s", link, e.getMessage());
+            lastError = e.getMessage();
+            return null;
+        } finally {
+            if (conn != null) conn.disconnect();
+            if (partFile.exists()) partFile.delete();
+        }
 
-        // Record the local location so HatDetailActivity can open/play the file.
+        Hat hat = hatForDid(did, name, desc);
         hat.setSize(outputFile.length());
+        hat.setLast(System.currentTimeMillis());
         hatManager.updateHat(hat);
         hatManager.addHatLocation(hat.getId(), "local://" + outputFile.getAbsolutePath());
         hatManager.commit();

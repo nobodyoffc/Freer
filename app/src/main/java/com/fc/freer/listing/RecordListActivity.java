@@ -110,6 +110,10 @@ public abstract class RecordListActivity<T> extends BaseCryptoActivity {
         public final com.google.android.material.imageview.ShapeableImageView thumb;
         /** A small mark on the thumb's corner (a sent Cmail's arrow); hidden unless a row shows it. */
         public final ImageView badge;
+        /** A play mark centred on the thumb (a Video's); hidden unless a row shows it. */
+        public final ImageView play;
+        /** Downloads the record's file (an App's); hidden unless a row shows it. */
+        public final ImageButton download;
         public final TextView title;
         public final TextView summary;
         public final TextView meta;
@@ -124,6 +128,8 @@ public abstract class RecordListActivity<T> extends BaseCryptoActivity {
             check = root.findViewById(R.id.record_check);
             thumb = root.findViewById(R.id.record_thumb);
             badge = root.findViewById(R.id.record_badge);
+            play = root.findViewById(R.id.record_play);
+            download = root.findViewById(R.id.record_action_download);
             title = root.findViewById(R.id.record_title);
             summary = root.findViewById(R.id.record_summary);
             meta = root.findViewById(R.id.record_meta);
@@ -684,6 +690,11 @@ public abstract class RecordListActivity<T> extends BaseCryptoActivity {
             views.thumb.setImageDrawable(null);
             views.thumb.setTag(null);
             views.badge.setVisibility(View.GONE);
+            views.play.setVisibility(View.GONE);
+            views.play.setOnClickListener(null);
+            views.play.setClickable(false);
+            views.download.setVisibility(View.GONE);
+            views.download.setOnClickListener(null);
             pictureShape(views);
             bindRow(views, row);
 

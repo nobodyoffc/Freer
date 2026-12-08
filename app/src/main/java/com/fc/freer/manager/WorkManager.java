@@ -607,6 +607,11 @@ public final class WorkManager {
      * kept only when they hash to the record's did. Null when no copy matches. Blocking.
      */
     public static File fetch(Context context, WorkKind kind, Work work) {
+        return fetch(context, kind, work, null);
+    }
+
+    /** {@link #fetch(Context, WorkKind, Work)}, reporting the download's progress. */
+    public static File fetch(Context context, WorkKind kind, Work work, java.util.function.LongConsumer progress) {
         String did = work.getDid();
         if (did == null || !did.toLowerCase().matches("[0-9a-f]{64}")) return null;
         File cached = cachedFile(context, did);
@@ -614,7 +619,7 @@ public final class WorkManager {
         File tmp = new File(cached.getPath() + ".part");
         //noinspection ResultOfMethodCallIgnored
         tmp.delete();
-        boolean ok = new DataSyncManager(context, null).downloadVerified(did, work.getLocas(), tmp, kind.maxBytes);
+        boolean ok = new DataSyncManager(context, null).downloadVerified(did, work.getLocas(), tmp, kind.maxBytes, progress);
         if (!ok || !tmp.renameTo(cached)) {
             //noinspection ResultOfMethodCallIgnored
             tmp.delete();

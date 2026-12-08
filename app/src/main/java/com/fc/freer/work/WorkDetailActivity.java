@@ -14,6 +14,7 @@ import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.MediaController;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.VideoView;
 
@@ -52,6 +53,8 @@ import java.util.List;
  */
 public class WorkDetailActivity extends BaseCryptoActivity {
     public static final String EXTRA_WORK = "work_json";
+    /** Set by a Video row's ▶: fetch and play at once instead of offering the button. */
+    public static final String EXTRA_PLAY = "play";
 
     /** Larger texts are opened in another app rather than drawn in a TextView. */
     private static final long MAX_INLINE_TEXT = 1L << 20;
@@ -250,7 +253,8 @@ public class WorkDetailActivity extends BaseCryptoActivity {
         }
         if (kind == WorkKind.IMAGE) {
             loadPicture();
-        } else if (kind == WorkKind.TEXT || WorkManager.cachedFile(this, work.getDid()).exists()) {
+        } else if (kind == WorkKind.TEXT || WorkManager.cachedFile(this, work.getDid()).exists()
+                || (kind == WorkKind.VIDEO && getIntent().getBooleanExtra(EXTRA_PLAY, false))) {
             fetchBody();
         } else {
             status(null);
@@ -311,11 +315,17 @@ public class WorkDetailActivity extends BaseCryptoActivity {
         findViewById(R.id.work_fetch_button).setVisibility(View.GONE);
         status(getString(kind.fetching));
         Work requested = work;
+        ProgressBar bar = findViewById(R.id.work_progress);
+        bar.setIndeterminate(true);
+        bar.setVisibility(View.VISIBLE);
+        FetchProgress progress = new FetchProgress(bar, requested);
         new Thread(() -> {
-            File file = WorkManager.fetch(this, kind, requested);
+            File file = WorkManager.fetch(this, kind, requested, progress);
             String inline = kind == WorkKind.TEXT && file != null ? inlineText(file, requested.getFormat()) : null;
             runOnUiThread(() -> {
                 fetching = false;
+                progress.stop();
+                bar.setVisibility(View.GONE);
                 if (isFinishing() || requested != work) return;
                 if (file == null) {
                     status(getString(R.string.image_not_verified));
@@ -340,6 +350,65 @@ public class WorkDetailActivity extends BaseCryptoActivity {
                 }
             });
         }).start();
+    }
+
+    /**
+     * Draws a fetch's progress on the bar and status line, at most five times a second, while
+     * the page still shows the work being fetched.
+     */
+    private final class FetchProgress implements com.fc.freer.data.DataSyncManager.TransferProgress {
+        private final ProgressBar bar;
+        private final Work requested;
+        private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+        private final long startedAt = android.os.SystemClock.elapsedRealtime();
+        private volatile long total;
+        private volatile long received;
+        private volatile boolean stopped;
+        private boolean pending;
+
+        FetchProgress(ProgressBar bar, Work requested) {
+            this.bar = bar;
+            this.requested = requested;
+        }
+
+        @Override
+        public void onTotal(long totalBytes) {
+            total = totalBytes;
+            received = 0;
+            schedule();
+        }
+
+        @Override
+        public void accept(long bytes) {
+            received = bytes;
+            schedule();
+        }
+
+        void stop() {
+            stopped = true;
+            main.removeCallbacksAndMessages(null);
+        }
+
+        private void schedule() {
+            main.post(() -> {
+                if (pending || stopped) return;
+                pending = true;
+                main.postDelayed(this::draw, 200);
+            });
+        }
+
+        private void draw() {
+            pending = false;
+            if (stopped || isFinishing() || requested != work) return;
+            long t = total;
+            long r = received;
+            if (t > 0) {
+                bar.setIndeterminate(false);
+                bar.setProgress((int) Math.min(1000, r * 1000 / t));
+            }
+            status(getString(kind.fetching) + "\n" + com.fc.freer.ui.DownloadProgressDialog.describe(
+                    WorkDetailActivity.this, r, t, android.os.SystemClock.elapsedRealtime() - startedAt));
+        }
     }
 
     /** The body as text when it is a small plain-text file in UTF-8, else null. */

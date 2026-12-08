@@ -3411,4 +3411,10 @@
     <string name="chat_new_messages_jump">↓ %d 条新消息</string>
     <string name="chat_new_messages_jump_many">↓ %d+ 条新消息</string>
     <string name="advanced_pay_link">高级…</string>
+    <string name="record_play">播放</string>
+    <string name="app_download_choose">下载哪个文件？</string>
+    <string name="app_download_none">此应用没有可下载的文件</string>
+    <string name="app_download_link_mismatch">链接上的文件与应用所列的不符</string>
+    <string name="download_progress_known">%1$s / %2$s · %3$d%% · %4$s/秒</string>
+    <string name="download_progress_unknown">%1$s · %2$s/秒</string>
 </resources>
