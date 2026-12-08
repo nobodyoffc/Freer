@@ -1268,6 +1268,8 @@ public class HomeActivity extends AppCompatActivity {
                 TimberLogger.w(TAG, "Network is not available, skipping API initialization");
                 runOnUiThread(() -> ToastUtils.showWarning(this, getString(R.string.network_unavailable_continuing_offline)));
                 com.fc.freer.im.ConnectionStatus.baseResult(false, null);
+                // Connect as soon as a network appears, instead of staying offline until restart.
+                apiCenter.watchForBase(this);
             } else {
                 // Initialize API client groups with error handling
                 apiCenter.initiate(this);

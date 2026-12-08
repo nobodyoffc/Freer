@@ -3,6 +3,9 @@ package com.fc.freer.utils;
 import static com.fc.fc_ajdk.data.fcData.AlgorithmId.FC_AesGcm256_No1_NrC7;
 
 import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.os.SystemClock;
 
 import com.fc.fc_ajdk.constants.Constants;
 import com.fc.fc_ajdk.core.crypto.Decryptor;
@@ -33,6 +36,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class ApiCenter {
     private static final String TAG = "ApiCenter";
@@ -60,6 +64,21 @@ public class ApiCenter {
     private final Map<ConnectionRole, FapiClient> homeClientMap = new ConcurrentHashMap<>();
     private Context appContext;
 
+    /**
+     * Reconnecting the default (BASE) client after the login attempt failed, e.g. because
+     * the server was restarting or the phone was in a dead spot. Without this the app stays
+     * offline until the user restarts it.
+     */
+    private static final long BASE_RETRY_INTERVAL_MS = 30_000L;
+    private final AtomicBoolean baseRetryRunning = new AtomicBoolean();
+    private volatile long lastBaseRetryMs;
+    /** Set while a logged-in session wants a BASE client; cleared on logout. */
+    private volatile boolean baseWanted;
+    /** The saved FAPI group whose login connection failed: the retry reconnects to its server. */
+    private volatile ClientGroup unconnectedBaseGroup;
+    private ConnectivityManager.NetworkCallback networkCallback;
+    private volatile Network lastDefaultNetwork;
+
     private ApiCenter() {
     }
     
@@ -83,6 +102,7 @@ public class ApiCenter {
         }
         
         this.appContext = context.getApplicationContext();
+        unconnectedBaseGroup = null;
         
         // 加载当前配置和设置
         if (!loadCurrentState()) {
@@ -90,9 +110,9 @@ public class ApiCenter {
             return;
         }
         
-        // 初始化客户端组映射
+        // 初始化客户端组映射 (read on any thread; the BASE retry fills it in from the background)
         if (clientGroupMap == null) {
-            clientGroupMap = new HashMap<>();
+            clientGroupMap = new ConcurrentHashMap<>();
         }
         
         // Always bootstrap fresh for FUDP transport (HELLO+PING ~500ms).
@@ -116,9 +136,127 @@ public class ApiCenter {
         
         TimberLogger.d(TAG, "API service initialization completed");
 
-        currentSetting.setClientGroupMap(clientGroupMap);
-        SettingManager.getInstance().saveSettings(context, currentSetting);
+        saveClientGroups(context);
         TimberLogger.d(TAG, "Successfully initialized API services with %d client groups", clientGroupMap.size());
+
+        watchForBase(context);
+    }
+
+    /**
+     * Persist the client groups. A saved FAPI group whose connection failed this launch is
+     * kept: dropping it made the next launch forget the server the user had chosen.
+     */
+    private void saveClientGroups(Context context) {
+        if (currentSetting == null || clientGroupMap == null) return;
+        Map<Service.ServiceType, ClientGroup> toSave = new HashMap<>(clientGroupMap);
+        ClientGroup unconnected = unconnectedBaseGroup;
+        if (unconnected != null && !toSave.containsKey(Service.ServiceType.FAPI_No1_NrC7)) {
+            toSave.put(Service.ServiceType.FAPI_No1_NrC7, unconnected);
+        }
+        currentSetting.setClientGroupMap(toSave);
+        SettingManager.getInstance().saveSettings(context, currentSetting);
+    }
+
+    /**
+     * Keep trying to get a BASE client for this session: {@link #getClient(Service.ServiceType)}
+     * retries at most every {@value #BASE_RETRY_INTERVAL_MS} ms while it is missing, and a
+     * change of the default network retries at once. Also call this when login skipped
+     * {@link #initiate} for lack of a network: the first network then runs it.
+     */
+    public void watchForBase(Context context) {
+        if (context != null && appContext == null) appContext = context.getApplicationContext();
+        baseWanted = true;
+        if (networkCallback != null || appContext == null) return;
+        ConnectivityManager cm = appContext.getSystemService(ConnectivityManager.class);
+        if (cm == null) return;
+        lastDefaultNetwork = cm.getActiveNetwork();
+        ConnectivityManager.NetworkCallback callback = new ConnectivityManager.NetworkCallback() {
+            @Override
+            public void onAvailable(Network network) {
+                // Also called once on registration with the current network: only a
+                // different network is news.
+                boolean changed = !network.equals(lastDefaultNetwork);
+                lastDefaultNetwork = network;
+                if (changed) maybeRetryBase(true);
+            }
+        };
+        try {
+            cm.registerDefaultNetworkCallback(callback);
+            networkCallback = callback;
+        } catch (RuntimeException e) {
+            TimberLogger.w(TAG, "Cannot watch the network for BASE retries: %s", e.getMessage());
+        }
+    }
+
+    /** Start a background reconnect of the BASE client if it is missing and none ran lately. */
+    private void maybeRetryBase(boolean networkChanged) {
+        final Setting setting = currentSetting;
+        final Context context = appContext;
+        if (!baseWanted || setting == null || currentConfigure == null || context == null) return;
+        Map<Service.ServiceType, ClientGroup> groups = clientGroupMap;
+        if (groups != null && groups.get(Service.ServiceType.FAPI_No1_NrC7) != null) return;
+        long now = SystemClock.elapsedRealtime();
+        if (!networkChanged && lastBaseRetryMs != 0 && now - lastBaseRetryMs < BASE_RETRY_INTERVAL_MS) return;
+        if (!baseRetryRunning.compareAndSet(false, true)) return;
+        lastBaseRetryMs = now;
+        Thread t = new Thread(() -> {
+            try {
+                retryBase(context, setting);
+            } catch (Throwable e) {
+                TimberLogger.w(TAG, "BASE retry failed: %s", e.getMessage());
+            } finally {
+                lastBaseRetryMs = SystemClock.elapsedRealtime();
+                baseRetryRunning.set(false);
+            }
+        }, "ApiCenter-base-retry");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void retryBase(Context context, Setting setting) {
+        if (!baseWanted || setting != currentSetting) return;
+        if (clientGroupMap == null) {
+            // Login found no network and skipped initiate(): do it now.
+            TimberLogger.i(TAG, "Network is back: initializing API services");
+            initiate(context);
+        } else {
+            byte[] symkey = currentConfigure != null ? currentConfigure.getSymkey() : null;
+            if (symkey == null) return;
+            ClientGroup saved = unconnectedBaseGroup;
+            TimberLogger.i(TAG, "Retrying the BASE connection");
+            ClientGroup group = connectSavedServiceType(context, Service.ServiceType.FAPI_No1_NrC7,
+                    saved != null ? saved : new ClientGroup(Service.ServiceType.FAPI_No1_NrC7), symkey);
+            if (group == null) {
+                TimberLogger.w(TAG, "BASE still unreachable; next try in %d s", BASE_RETRY_INTERVAL_MS / 1000);
+                return;
+            }
+            synchronized (this) {
+                Map<Service.ServiceType, ClientGroup> groups = clientGroupMap;
+                if (!baseWanted || setting != currentSetting || groups == null
+                        || groups.get(Service.ServiceType.FAPI_No1_NrC7) != null) {
+                    closeGroupClients(group); // logged out, switched FID, or connected meanwhile
+                    return;
+                }
+                groups.put(Service.ServiceType.FAPI_No1_NrC7, group);
+            }
+            unconnectedBaseGroup = null;
+            followHomeBase(context);
+            saveClientGroups(context);
+        }
+        FapiClient base = getDefaultFapiClient();
+        boolean ok = base != null && base.isConfigured();
+        if (ok) {
+            TimberLogger.i(TAG, "BASE connected after retry: %s", getBaseConnectionUrl());
+            com.fc.freer.im.ConnectionStatus.baseResult(true, getBaseConnectionUrl());
+        }
+    }
+
+    private static void closeGroupClients(ClientGroup group) {
+        Map<String, Object> clients = group.getClientMap();
+        if (clients == null) return;
+        for (Object c : clients.values()) {
+            if (c instanceof FapiClient fapiClient) fapiClient.close();
+        }
     }
     
     /**
@@ -485,7 +623,7 @@ public class ApiCenter {
         }
 
         if (clientGroupMap == null) {
-            clientGroupMap = new HashMap<>();
+            clientGroupMap = new ConcurrentHashMap<>();
         }
 
         for (Map.Entry<Service.ServiceType, ClientGroup> entry : currentSetting.getClientGroupMap().entrySet()) {
@@ -493,69 +631,85 @@ public class ApiCenter {
             ClientGroup savedGroup = entry.getValue();
             if (savedGroup == null) savedGroup = new ClientGroup(serviceType);
 
-            TimberLogger.d(TAG, "Connecting clients for service type: %s", serviceType);
-
-            // Load saved account metadata (session, balance, etc.)
-            List<String> accountIds = savedGroup.getAccountIds();
-            ApiAccount savedApiAccount = null;
-            ApiProvider savedApiProvider = null;
-            if (accountIds != null && !accountIds.isEmpty()) {
-                String firstAccountId = accountIds.get(0);
-                savedApiAccount = currentConfigure.getApiAccountMap().get(firstAccountId);
-                if (savedApiAccount != null) {
-                    // Decrypt session key from saved account
-                    if (savedApiAccount.getSession() != null && savedApiAccount.getSession().getKeyCipher() != null) {
-                        byte[] sessionKey = decryptSessionKey(savedApiAccount.getSession().getKeyCipher(), symkey);
-                        if (sessionKey != null) {
-                            savedApiAccount.setSessionKey(sessionKey);
-                        }
-                    }
-                    savedApiProvider = currentConfigure.getApiProviderMap().get(savedApiAccount.getProviderId());
-                }
-            }
-
-            // Bootstrap fresh — use saved preferred URL if available, fall back to DEFAULT_BOOTSTRAP_APIS
-            ClientGroup clientGroup = new ClientGroup(serviceType);
-            String savedUrl = (savedApiProvider != null) ? savedApiProvider.getApiUrl() : null;
-            // Following turned off: a saved provider that is the home BASE is not this device's
-            // choice, so start from the built-in servers instead.
-            if (serviceType == Service.ServiceType.FAPI_No1_NrC7 && savedUrl != null
-                    && !currentSetting.isFollowHomeBase()
-                    && sameEndpoint(savedUrl, currentSetting.getHomeBaseUrl())) {
-                savedUrl = null;
-            }
-            Object client = createClientForServiceType(context, serviceType, savedUrl);
-            if (client instanceof FapiClient fapiClient) {
-                // Attach saved account metadata to the fresh client
-                if (savedApiAccount != null) {
-                    fapiClient.setApiAccount(savedApiAccount);
-                }
-                String mainFid = currentSetting.getMainFid();
-                if (mainFid != null) {
-                    fapiClient.setAutoRechargeInfo(mainFid, currentSetting::decryptPrikey);
-                    fapiClient.setUtxoProvider(CashManager.UTXO_PROVIDER);
-                }
-                if (savedApiProvider != null) {
-                    fapiClient.cacheServiceForRecharge(savedApiProvider);
-                }
-
-                String accountId = savedApiAccount != null ? savedApiAccount.getId()
-                        : (fapiClient.getApiAccount() != null ? fapiClient.getApiAccount().getId() : "default");
-                clientGroup.addClient(accountId, fapiClient);
-                if (savedApiAccount != null) {
-                    clientGroup.addApiAccount(savedApiAccount);
-                } else if (fapiClient.getApiAccount() != null) {
-                    clientGroup.addApiAccount(fapiClient.getApiAccount());
-                }
-
-                clientGroupMap.put(serviceType, clientGroup);
-                TimberLogger.d(TAG, "Successfully bootstrapped client for service type: %s", serviceType);
-            } else {
-                TimberLogger.w(TAG, "Failed to bootstrap client for service type: %s", serviceType);
+            ClientGroup connected = connectSavedServiceType(context, serviceType, savedGroup, symkey);
+            if (connected != null) {
+                clientGroupMap.put(serviceType, connected);
+            } else if (serviceType == Service.ServiceType.FAPI_No1_NrC7) {
+                unconnectedBaseGroup = savedGroup;
             }
         }
 
         TimberLogger.d(TAG, "Completed bootstrapping all saved API services");
+    }
+
+    /**
+     * Bootstrap a fresh client for one saved service type, with the saved account's metadata.
+     *
+     * @return the connected group, or null if the server could not be reached
+     */
+    private ClientGroup connectSavedServiceType(Context context, Service.ServiceType serviceType,
+                                                ClientGroup savedGroup, byte[] symkey) {
+        TimberLogger.d(TAG, "Connecting clients for service type: %s", serviceType);
+
+        // Load saved account metadata (session, balance, etc.)
+        List<String> accountIds = savedGroup.getAccountIds();
+        ApiAccount savedApiAccount = null;
+        ApiProvider savedApiProvider = null;
+        if (accountIds != null && !accountIds.isEmpty()) {
+            String firstAccountId = accountIds.get(0);
+            savedApiAccount = currentConfigure.getApiAccountMap().get(firstAccountId);
+            if (savedApiAccount != null) {
+                // Decrypt session key from saved account
+                if (savedApiAccount.getSession() != null && savedApiAccount.getSession().getKeyCipher() != null) {
+                    byte[] sessionKey = decryptSessionKey(savedApiAccount.getSession().getKeyCipher(), symkey);
+                    if (sessionKey != null) {
+                        savedApiAccount.setSessionKey(sessionKey);
+                    }
+                }
+                savedApiProvider = currentConfigure.getApiProviderMap().get(savedApiAccount.getProviderId());
+            }
+        }
+
+        // Bootstrap fresh — use saved preferred URL if available, fall back to DEFAULT_BOOTSTRAP_APIS
+        ClientGroup clientGroup = new ClientGroup(serviceType);
+        String savedUrl = (savedApiProvider != null) ? savedApiProvider.getApiUrl() : null;
+        // Following turned off: a saved provider that is the home BASE is not this device's
+        // choice, so start from the built-in servers instead.
+        if (serviceType == Service.ServiceType.FAPI_No1_NrC7 && savedUrl != null
+                && !currentSetting.isFollowHomeBase()
+                && sameEndpoint(savedUrl, currentSetting.getHomeBaseUrl())) {
+            savedUrl = null;
+        }
+        Object client = createClientForServiceType(context, serviceType, savedUrl);
+        if (client instanceof FapiClient fapiClient) {
+            // Attach saved account metadata to the fresh client
+            if (savedApiAccount != null) {
+                fapiClient.setApiAccount(savedApiAccount);
+            }
+            String mainFid = currentSetting.getMainFid();
+            if (mainFid != null) {
+                fapiClient.setAutoRechargeInfo(mainFid, currentSetting::decryptPrikey);
+                fapiClient.setUtxoProvider(CashManager.UTXO_PROVIDER);
+            }
+            if (savedApiProvider != null) {
+                fapiClient.cacheServiceForRecharge(savedApiProvider);
+            }
+
+            String accountId = savedApiAccount != null ? savedApiAccount.getId()
+                    : (fapiClient.getApiAccount() != null ? fapiClient.getApiAccount().getId() : "default");
+            clientGroup.addClient(accountId, fapiClient);
+            if (savedApiAccount != null) {
+                clientGroup.addApiAccount(savedApiAccount);
+            } else if (fapiClient.getApiAccount() != null) {
+                clientGroup.addApiAccount(fapiClient.getApiAccount());
+            }
+
+            TimberLogger.d(TAG, "Successfully bootstrapped client for service type: %s", serviceType);
+            return clientGroup;
+        } else {
+            TimberLogger.w(TAG, "Failed to bootstrap client for service type: %s", serviceType);
+            return null;
+        }
     }
 
     /**
@@ -601,14 +755,17 @@ public class ApiCenter {
      */
     public Object getClient(Service.ServiceType type) {
         try {
-            if (clientGroupMap == null) {
+            Map<Service.ServiceType, ClientGroup> groups = clientGroupMap;
+            if (groups == null) {
                 TimberLogger.w(TAG, "ClientGroupMap is null, no clients available");
+                if (type == Service.ServiceType.FAPI_No1_NrC7) maybeRetryBase(false);
                 return null;
             }
             
-            ClientGroup clientGroup = clientGroupMap.get(type);
+            ClientGroup clientGroup = groups.get(type);
             if (clientGroup == null) {
                 TimberLogger.w(TAG, "No client group found for service type: %s", type);
+                if (type == Service.ServiceType.FAPI_No1_NrC7) maybeRetryBase(false);
                 return null;
             }
             
@@ -1572,6 +1729,8 @@ public class ApiCenter {
 
     private void closeAllClients(boolean asyncNodeShutdown) {
         TimberLogger.d(TAG, "Closing all API clients");
+        baseWanted = false;
+        unconnectedBaseGroup = null;
 
         closeHomeClients();
 
