@@ -2808,6 +2808,57 @@ public class FapiClient implements ApiClient {
         }
     }
 
+    /**
+     * Download a file from DISK in pieces, resuming from {@code partFile} when an earlier
+     * attempt broke off (see {@link DiskRangeDownloader}). The finished file is checked
+     * against {@code did} before it is moved to {@code outputFile}. On failure the part
+     * file is kept for the next attempt, unless it was found to be wrong.
+     *
+     * @param partFile where the partial download is kept; null downloads in one piece
+     *                 (as {@link #diskGet(String, java.io.File, java.util.function.LongConsumer)})
+     * @param progressCallback receives the bytes held so far, resumed part included
+     */
+    public DiskItem diskGet(String did, java.io.File outputFile,
+                            java.util.function.LongConsumer progressCallback, java.io.File partFile) {
+        if (partFile == null) return diskGet(did, outputFile, progressCallback);
+        if (did == null || !did.matches("[0-9a-fA-F]{64}")) {
+            lastError = new IllegalArgumentException("Invalid DID: must be 64 hex characters");
+            return null;
+        }
+        DiskRangeDownloader downloader = new DiskRangeDownloader();
+        DiskItem meta = downloader.download(did, outputFile, partFile, progressCallback,
+                (offset, length, progress) -> fetchDiskPiece(did, offset, length, partFile, progress));
+        lastCharged = downloader.getCharged();
+        if (meta == null) {
+            lastError = new IOException(downloader.getLastError() != null
+                    ? downloader.getLastError() : "Download failed");
+        }
+        return meta;
+    }
+
+    /** One ranged disk.get, written to a temp file beside {@code partFile}. */
+    private DiskRangeDownloader.Piece fetchDiskPiece(String did, long offset, long length,
+            java.io.File partFile, java.util.function.LongConsumer progress) throws IOException {
+        Map<String, Object> params = new HashMap<>();
+        params.put("id", did);
+        params.put("offset", offset);
+        params.put("length", length);
+        FapiRequest fapiRequest = FapiRequest.operation("disk.get", params);
+        java.io.File pieceFile = java.io.File.createTempFile("piece_", ".tmp", partFile.getParentFile());
+        FapiResponse response = requestBinaryToFile(fapiRequest, requestTimeoutSeconds, pieceFile, progress);
+        if (response == null) {
+            deleteQuietly(pieceFile);
+            return new DiskRangeDownloader.Piece(500, "No response from server", null, null, null);
+        }
+        int code = response.getCode() != null ? response.getCode() : 0;
+        if (code != 0) {
+            deleteQuietly(pieceFile);
+            return new DiskRangeDownloader.Piece(code, response.getMessage(), null, null, response.getCharged());
+        }
+        DiskItem meta = ObjectUtils.objectToClass(response.getData(), DiskItem.class);
+        return new DiskRangeDownloader.Piece(0, null, meta, pieceFile, response.getCharged());
+    }
+
     private static void deleteQuietly(java.io.File f) {
         if (f != null && f.exists()) {
             //noinspection ResultOfMethodCallIgnored

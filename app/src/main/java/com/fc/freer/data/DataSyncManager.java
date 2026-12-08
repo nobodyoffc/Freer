@@ -99,6 +99,36 @@ public class DataSyncManager {
         this.context = context;
         this.hatManager = hatManager;
     }
+
+    /** Partial downloads kept for resuming, named by DID (see {@link #partFile}). */
+    private static final String PARTS_DIR = "disk-parts";
+    /** A partial download untouched for this long is deleted. */
+    private static final long PART_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000;
+    private static volatile boolean partsSwept;
+
+    /**
+     * Where the partial download of {@code did} is kept, so a broken-off download
+     * resumes where it stopped (FapiClient.diskGet with a part file). In the files
+     * folder, not the cache, which Android may clear. Parts untouched for 7 days are
+     * deleted, checked once per process.
+     */
+    private File partFile(String did) {
+        File dir = new File(context.getFilesDir(), PARTS_DIR);
+        if (!partsSwept) {
+            partsSwept = true;
+            File[] old = dir.listFiles();
+            long now = System.currentTimeMillis();
+            if (old != null) {
+                for (File f : old) {
+                    if (now - f.lastModified() > PART_MAX_AGE_MS) {
+                        //noinspection ResultOfMethodCallIgnored
+                        f.delete();
+                    }
+                }
+            }
+        }
+        return new File(dir, did.toLowerCase() + ".part");
+    }
     
     /**
      * Gets the DISK FapiClient from ApiCenter.
@@ -510,7 +540,7 @@ public class DataSyncManager {
         for (FapiClient c : clients) {
             try {
                 reportTotal(c, did, progress);
-                if (c.diskGet(did, outputFile, progress) == null) continue;
+                if (c.diskGet(did, outputFile, progress, partFile(did)) == null) continue;
                 if (outputFile.length() > maxBytes
                         || !did.equalsIgnoreCase(Hex.toHex(Hash.sha256x2Bytes(outputFile)))) {
                     TimberLogger.w(TAG, "downloadVerified: %s from %s is too large or other bytes", did, c.getServerUrl());
@@ -575,7 +605,7 @@ public class DataSyncManager {
             String did = hat.getId();
             try {
                 reportTotal(clientForLoca, did, progressCallback);
-                DiskItem downloadResult = clientForLoca.diskGet(did, outputFile, progressCallback);
+                DiskItem downloadResult = clientForLoca.diskGet(did, outputFile, progressCallback, partFile(did));
                 if (downloadResult != null) {
                     // Direct locations are untrusted (e.g. a public DISK server serving an
                     // unencrypted, content-addressed document such as a team consensus).
@@ -721,7 +751,7 @@ public class DataSyncManager {
             FapiClient usedClient = null;
             String lastDiskErr = null;
             for (FapiClient c : candidates) {
-                cipherDownloadResult = c.diskGet(cipherDid, cipherTempFile, progressCallback);
+                cipherDownloadResult = c.diskGet(cipherDid, cipherTempFile, progressCallback, partFile(cipherDid));
                 if (cipherDownloadResult != null) {
                     if (c.getLastCharged() != null) lastCharged = c.getLastCharged();
                     usedClient = c;
@@ -870,7 +900,7 @@ public class DataSyncManager {
                     lastDiskErr = "no-client-for-loca:" + loca;
                     continue;
                 }
-                downloadResult = clientForLoca.diskGet(cipherDid, cipherTempFile, progressCallback);
+                downloadResult = clientForLoca.diskGet(cipherDid, cipherTempFile, progressCallback, partFile(cipherDid));
                 if (downloadResult != null) {
                     if (clientForLoca.getLastCharged() != null) lastCharged = clientForLoca.getLastCharged();
                     break;
