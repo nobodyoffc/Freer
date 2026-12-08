@@ -12,6 +12,7 @@ import com.fc.fc_ajdk.fudp.metrics.MeterRecord;
 import com.fc.fc_ajdk.fudp.packet.Packet;
 import com.fc.fc_ajdk.fudp.packet.frames.AckFrame;
 import com.fc.fc_ajdk.fudp.packet.frames.DatagramFrame;
+import com.fc.fc_ajdk.fudp.packet.frames.StopSendingFrame;
 import com.fc.fc_ajdk.fudp.packet.frames.StreamFrame;
 import com.fc.fc_ajdk.fudp.stream.Stream;
 import com.fc.fc_ajdk.fudp.transport.DatagramResult;
@@ -1113,7 +1114,9 @@ public class FudpNode implements Protocol.PacketListener {
                         }
 
                         if (droppedMidway) {
-                            dropStream(connection, connId, streamId, assembler,
+                            // Already stopped by whoever dropped it; or it just completed
+                            // and this is a stray duplicate: either way, no STOP_SENDING.
+                            dropStream(connection, connId, streamId, assembler, 0,
                                     "Response stream dropped while data was arriving");
                             continue;
                         }
@@ -1124,8 +1127,9 @@ public class FudpNode implements Protocol.PacketListener {
                                 streamAssemblers.remove(connId);
                             }
                             // Retire so late frames of the oversized message are dropped
-                            // instead of re-creating the stream and assembler.
-                            connection.getStreamManager().retireStream(streamId);
+                            // instead of re-creating the stream and assembler, and ask
+                            // the sender to stop sending the rest.
+                            protocol.stopReceiving(connection, streamId, StopSendingFrame.ERROR_TOO_LARGE);
                             continue;
                         }
 
@@ -1164,7 +1168,8 @@ public class FudpNode implements Protocol.PacketListener {
                     MessageFrameAssembler stale = connAssemblers != null
                             ? connAssemblers.get(sf.getStreamId()) : null;
                     if (stale != null) {
-                        dropStream(connection, connId, sf.getStreamId(), stale,
+                        // Protocol already asked the sender to stop (stopReceiving).
+                        dropStream(connection, connId, sf.getStreamId(), stale, 0,
                                 "Response stream dropped mid-message (too much data buffered behind a lost packet)");
                     }
                     // Late retransmission of a stream whose message was already
@@ -1508,6 +1513,31 @@ public class FudpNode implements Protocol.PacketListener {
         }
     }
 
+    /**
+     * The peer dropped one of our outbound streams unfinished and asked us to stop
+     * (STOP_SENDING); the transport has stopped sending it. Our RESPONSE: the
+     * requester has already given up, so there is no one to tell. Our REQUEST: the
+     * responder will never answer it, so fail it now.
+     */
+    @Override
+    public void onStreamStopSendingReceived(PeerConnection connection, long streamId, long errorCode) {
+        Outgoing out = outgoing.remove(new OutKey(connection.getConnectionId(), streamId));
+        if (out == null) return; // NOTIFY, PING, ERROR, ... or already handled
+        if (out.response) {
+            TimberLogger.w(TAG, "[FudpNode] %s stopped reading the response to request %d on stream %d (error %d); stopped sending it",
+                    out.peerId, out.messageId, streamId, errorCode);
+            return;
+        }
+        TimberLogger.w(TAG, "[FudpNode] %s stopped reading request %d on stream %d (error %d); failing it",
+                out.peerId, out.messageId, streamId, errorCode);
+        pendingRequestWatch.remove(out.messageId);
+        messageHandler.cancelPendingRequest(out.messageId);
+        if (out.future != null) {
+            out.future.completeExceptionally(new IOException(
+                    "Request dropped by the peer before it arrived in full (STOP_SENDING, error " + errorCode + ")"));
+        }
+    }
+
     /** Drop the partly received RESPONSE to request {@code messageId} on this connection, if any. */
     private void releaseIncomingResponse(long connId, long messageId) {
         Map<Long, MessageFrameAssembler> connAssemblers = streamAssemblers.get(connId);
@@ -1520,8 +1550,9 @@ public class FudpNode implements Protocol.PacketListener {
                         && assembler.getHeaderMessageId() == messageId;
             }
             if (match) {
+                // The responder has stopped this response itself: no STOP_SENDING.
                 dropStream(protocol.getConnectionManager().getByConnectionId(connId), connId, e.getKey(),
-                        assembler, "The responder reported an error for request " + messageId);
+                        assembler, 0, "The responder reported an error for request " + messageId);
             }
         }
     }
@@ -1579,7 +1610,7 @@ public class FudpNode implements Protocol.PacketListener {
                                 2 * STALL_SWEEP_INTERVAL_MS);
                     }
                     if (conn == null || stalled >= stallMs) {
-                        dropStream(conn, connId, e.getKey(), assembler,
+                        dropStream(conn, connId, e.getKey(), assembler, StopSendingFrame.ERROR_STALLED,
                                 "Response stalled: no in-order data for " + stalled / 1000
                                         + "s while packets kept arriving (stuck behind a lost packet)");
                     }
@@ -1598,16 +1629,23 @@ public class FudpNode implements Protocol.PacketListener {
      * that request now instead of leaving it to the idle timer.
      *
      * @param conn may be null if the connection is already gone
+     * @param stopError STOP_SENDING error code to ask the sender to stop with, or 0
+     *        not to: only the caller that decides to drop an UNFINISHED stream passes
+     *        one (never cleanup of a stream that may have completed)
      */
     private void dropStream(PeerConnection conn, long connId, long streamId,
-                            MessageFrameAssembler assembler, String reason) {
+                            MessageFrameAssembler assembler, long stopError, String reason) {
         // Retire first: an assembler created for this stream after the removal below
         // then sees isRetired() and discards itself (see onPacketReceived).
         long buffered = 0;
         if (conn != null) {
             Stream stream = conn.getStream(streamId);
             if (stream != null) buffered = stream.getBufferedBytes();
-            conn.getStreamManager().retireStream(streamId);
+            if (stopError != 0) {
+                protocol.stopReceiving(conn, streamId, stopError);
+            } else {
+                conn.getStreamManager().retireStream(streamId);
+            }
         }
         Map<Long, MessageFrameAssembler> connAssemblers = streamAssemblers.get(connId);
         if (connAssemblers != null) connAssemblers.remove(streamId, assembler);
