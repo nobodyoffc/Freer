@@ -128,7 +128,8 @@
                 android:id="@+id/record_action_download"
                 style="@style/RecordRowIcon"
                 android:contentDescription="@string/download"
-                android:src="@drawable/ic_download" />
+                android:src="@drawable/ic_download"
+                app:tint="@color/accent" />
 
             <ImageButton
                 android:id="@+id/record_favorite"
