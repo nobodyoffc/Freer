@@ -540,7 +540,11 @@ public class Protocol {
             int pos = 0;
             while (pos < data.length) {
                 int chunkSize = Math.min(maxChunkSize, data.length - pos);
-                if (!awaitCongestionWindow(conn, chunkSize + CWND_PACKET_OVERHEAD, APP_SEND_STALL_ABORT_MS)) {
+                boolean windowOpen = awaitCongestionWindow(conn, chunkSize + CWND_PACKET_OVERHEAD, APP_SEND_STALL_ABORT_MS);
+                if (conn.isSendAbandoned(stream.getStreamId())) {
+                    throw new com.fc.fc_ajdk.fudp.stream.StreamAbandonedException(stream.getStreamId());
+                }
+                if (!windowOpen) {
                     throw new IOException("Send stalled: congestion window closed for "
                             + APP_SEND_STALL_ABORT_MS + "ms (no ACKs from peer)");
                 }
@@ -591,7 +595,11 @@ public class Protocol {
             int pos = 0;
             while (pos < data.length) {
                 int chunkSize = Math.min(maxChunkSize, data.length - pos);
-                if (!awaitCongestionWindow(conn, chunkSize + CWND_PACKET_OVERHEAD, APP_SEND_STALL_ABORT_MS)) {
+                boolean windowOpen = awaitCongestionWindow(conn, chunkSize + CWND_PACKET_OVERHEAD, APP_SEND_STALL_ABORT_MS);
+                if (conn.isSendAbandoned(stream.getStreamId())) {
+                    throw new com.fc.fc_ajdk.fudp.stream.StreamAbandonedException(stream.getStreamId());
+                }
+                if (!windowOpen) {
                     throw new IOException("Send stalled: congestion window closed for "
                             + APP_SEND_STALL_ABORT_MS + "ms (no ACKs from peer)");
                 }
@@ -651,7 +659,11 @@ public class Protocol {
             // Congestion gate: only push what the ACK clock confirms the path
             // carries — the true pacing for slow WAN links. The OS-buffer
             // backpressure below only protects against local buffer overrun.
-            if (!awaitCongestionWindow(conn, bytesRead + CWND_PACKET_OVERHEAD, APP_SEND_STALL_ABORT_MS)) {
+            boolean windowOpen = awaitCongestionWindow(conn, bytesRead + CWND_PACKET_OVERHEAD, APP_SEND_STALL_ABORT_MS);
+            if (conn.isSendAbandoned(stream.getStreamId())) {
+                throw new com.fc.fc_ajdk.fudp.stream.StreamAbandonedException(stream.getStreamId());
+            }
+            if (!windowOpen) {
                 throw new IOException("Upload stalled: congestion window closed for "
                         + APP_SEND_STALL_ABORT_MS + "ms (no ACKs from peer)");
             }
@@ -719,7 +731,11 @@ public class Protocol {
             remaining -= bytesRead;
 
             // Congestion gate (see sendAndCloseFromInputStream).
-            if (!awaitCongestionWindow(conn, bytesRead + CWND_PACKET_OVERHEAD, APP_SEND_STALL_ABORT_MS)) {
+            boolean windowOpen = awaitCongestionWindow(conn, bytesRead + CWND_PACKET_OVERHEAD, APP_SEND_STALL_ABORT_MS);
+            if (conn.isSendAbandoned(stream.getStreamId())) {
+                throw new com.fc.fc_ajdk.fudp.stream.StreamAbandonedException(stream.getStreamId());
+            }
+            if (!windowOpen) {
                 throw new IOException("Stream send stalled: congestion window closed for "
                         + APP_SEND_STALL_ABORT_MS + "ms (no ACKs from peer)");
             }
@@ -1739,7 +1755,21 @@ public class Protocol {
     // the timeout threshold, 60 attempts span minutes — abandonment is a last
     // resort for genuinely dead flows; application-level idle timers give up
     // long before it.
-    private static final int MAX_RETRANSMITS_BEFORE_ABANDON = 60;
+    private static final int DEFAULT_MAX_RETRANSMITS_BEFORE_ABANDON = 60;
+    private volatile int maxRetransmitsBeforeAbandon = DEFAULT_MAX_RETRANSMITS_BEFORE_ABANDON;
+
+    /** Retransmissions of a lost packet before it is abandoned (default 60). */
+    public void setMaxRetransmitsBeforeAbandon(int max) {
+        this.maxRetransmitsBeforeAbandon = Math.max(1, max);
+    }
+
+    /** True if the packet carries a STREAM frame of a stream whose sending was abandoned. */
+    private static boolean carriesAbandonedStream(PeerConnection conn, SentPacket packet) {
+        for (Frame f : packet.frames) {
+            if (f instanceof StreamFrame s && conn.isSendAbandoned(s.getStreamId())) return true;
+        }
+        return false;
+    }
 
     /**
      * Retransmission task.
@@ -1765,10 +1795,19 @@ public class Protocol {
             int retransmitted = 0;
             int abandoned = 0;
             StreamFrame abandonedSample = null;
+            List<Long> newlyAbandonedStreams = new ArrayList<>();
 
             for (SentPacket packet : lost) {
-                if (packet.getRetransmitCount() >= MAX_RETRANSMITS_BEFORE_ABANDON) {
+                if (packet.getRetransmitCount() >= maxRetransmitsBeforeAbandon) {
                     // Abandon the undeliverable packet but keep the connection alive.
+                    // Its stream can now never complete at the peer: mark the stream
+                    // BEFORE removing the packet, so nobody sees it with no packets
+                    // in flight and not yet marked (see FudpNode outgoing cleanup).
+                    for (Frame f : packet.frames) {
+                        if (f instanceof StreamFrame s && conn.markSendAbandoned(s.getStreamId())) {
+                            newlyAbandonedStreams.add(s.getStreamId());
+                        }
+                    }
                     conn.removeSentPacket(packet.packetNumber);
                     abandoned++;
                     if (abandonedSample == null) {
@@ -1779,6 +1818,13 @@ public class Protocol {
                             }
                         }
                     }
+                    continue;
+                }
+
+                // A packet of a stream already given up on (earlier in this pass, or
+                // sent just before its send loop saw the mark) is dropped, not resent.
+                if (carriesAbandonedStream(conn, packet)) {
+                    conn.removeSentPacket(packet.packetNumber);
                     continue;
                 }
 
@@ -1824,12 +1870,27 @@ public class Protocol {
                     TimberLogger.w(TAG, "[Protocol] Abandoned %d packet(s) after %d failed retransmits (conn=%d, peer=%s; "
                             + "e.g. stream %d offset %d len %d fin=%s) — receiver has a permanent gap, "
                             + "that stream's transfer cannot complete",
-                            abandoned, MAX_RETRANSMITS_BEFORE_ABANDON, conn.getConnectionId(), conn.getPeerId(),
+                            abandoned, maxRetransmitsBeforeAbandon, conn.getConnectionId(), conn.getPeerId(),
                             abandonedSample.getStreamId(), abandonedSample.getOffset(),
                             abandonedSample.getData().length, abandonedSample.isFin());
                 } else {
                     TimberLogger.w(TAG, "[Protocol] Abandoned %d non-stream packet(s) after %d failed retransmits (conn=%d, peer=%s)",
-                            abandoned, MAX_RETRANSMITS_BEFORE_ABANDON, conn.getConnectionId(), conn.getPeerId());
+                            abandoned, maxRetransmitsBeforeAbandon, conn.getConnectionId(), conn.getPeerId());
+                }
+            }
+
+            // The rest of an abandoned stream is useless to the peer: stop sending it
+            // (send loops check isSendAbandoned), drop its other in-flight packets so
+            // they are not retransmitted, and let the node tell the requester.
+            for (long streamId : newlyAbandonedStreams) {
+                int dropped = conn.abandonPacketsForStream(streamId);
+                TimberLogger.w(TAG, "[Protocol] Stream %d to %s abandoned: stopped sending it, dropped %d in-flight packet(s)", streamId, conn.getPeerId(), dropped);
+                for (PacketListener listener : packetListeners) {
+                    try {
+                        listener.onStreamSendAbandoned(conn, streamId);
+                    } catch (RuntimeException e) {
+                        TimberLogger.w(TAG, "[Protocol] onStreamSendAbandoned failed for stream %d: %s", streamId, e.getMessage());
+                    }
                 }
             }
 
@@ -1908,6 +1969,13 @@ public class Protocol {
      */
     public interface PacketListener {
         void onPacketReceived(PeerConnection connection, Packet packet);
+
+        /**
+         * A packet of this outbound stream went unacknowledged through the maximum
+         * retransmissions, so the peer can never complete the stream; sending it has
+         * stopped. Called on the retransmit thread: do not block.
+         */
+        default void onStreamSendAbandoned(PeerConnection connection, long streamId) {}
     }
 
     /**
