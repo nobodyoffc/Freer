@@ -28,6 +28,7 @@ import com.fc.freer.manager.CashManager;
 import com.fc.freer.manager.FidManager;
 import com.fc.fc_ajdk.fapi.client.FapiClient;
 import com.fc.fc_ajdk.core.fch.TxHandler;
+import com.fc.freer.tx.CreateTxActivity;
 import com.fc.freer.tx.RecipientResolver;
 import com.fc.freer.tx.TxSender;
 import com.fc.freer.ui.WaitingDialog;
@@ -322,6 +323,45 @@ public class PayActivity extends BaseCryptoActivity {
         if (payButton != null) {
             payButton.setOnClickListener(v -> handlePay());
         }
+
+        // Advanced link: the full transaction builder
+        View advancedLink = findViewById(R.id.advancedLink);
+        if (advancedLink != null) {
+            advancedLink.setOnClickListener(v -> openCreateTx());
+        }
+    }
+
+    /**
+     * Opens CreateTxActivity, carrying over the payee and amount already
+     * typed. Only a valid FID and a positive amount are carried; anything
+     * else is left for the user to fill in there.
+     */
+    private void openCreateTx() {
+        View currentFocus = getCurrentFocus();
+        if (currentFocus != null) {
+            InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            imm.hideSoftInputFromWindow(currentFocus.getWindowToken(), 0);
+        }
+
+        String recipient = recipientInput.getText() != null ? recipientInput.getText().toString().trim() : "";
+        String amountStr = amountInput.getText() != null ? amountInput.getText().toString().trim() : "";
+
+        RawTxInfo rawTxInfo = new RawTxInfo();
+        rawTxInfo.setSender(liveKeyInfo.getId());
+        if (KeyTools.isGoodFid(recipient)) {
+            double amount = 0;
+            try {
+                amount = Double.parseDouble(amountStr);
+            } catch (NumberFormatException ignored) {
+            }
+            List<Cash> outputs = new ArrayList<>();
+            outputs.add(new Cash(recipient, Math.max(amount, 0D)));
+            rawTxInfo.setOutputs(outputs);
+        }
+
+        Intent intent = new Intent(this, CreateTxActivity.class);
+        intent.putExtra(CreateTxActivity.EXTRA_TX_INFO_JSON, rawTxInfo.toJsonWithSenderInfo());
+        startActivity(intent);
     }
 
     private void onPeopleClick(boolean isSingleChoice) {

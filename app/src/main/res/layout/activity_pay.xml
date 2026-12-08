@@ -89,6 +89,19 @@
                     android:paddingTop="8dp"
                     android:paddingBottom="8dp" />
             </com.google.android.material.textfield.TextInputLayout>
+
+            <!-- Advanced: open the full transaction builder -->
+            <TextView
+                android:id="@+id/advancedLink"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="end"
+                android:layout_marginTop="12dp"
+                android:padding="8dp"
+                android:background="?attr/selectableItemBackground"
+                android:text="@string/advanced_pay_link"
+                android:textColor="@color/link"
+                android:textSize="14sp" />
         </LinearLayout>
     </ScrollView>
 
