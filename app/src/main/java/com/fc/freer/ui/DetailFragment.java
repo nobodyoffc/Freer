@@ -88,6 +88,8 @@ public class DetailFragment extends Fragment {
     
     // Track expanded/collapsed state for complex objects
     private Map<String, Boolean> expandedStates = new HashMap<>();
+    /** DID → original file name, from the link of an App download entry (e.g. Freer-3.6.1.apk). */
+    private final Map<String, String> didFileNames = new HashMap<>();
     
     // UI components
     private ImageView avatarView;
@@ -847,6 +849,10 @@ public class DetailFragment extends Fragment {
             if (download.getOs() != null) downloadMap.put("os", download.getOs());
             if (download.getLink() != null) downloadMap.put("link", download.getLink());
             if (download.getDid() != null) downloadMap.put("did", download.getDid());
+            String linkName = fileNameFromLink(download.getLink());
+            if (download.getDid() != null && linkName != null) {
+                didFileNames.put(download.getDid().toLowerCase(java.util.Locale.ROOT), linkName);
+            }
             value = downloadMap;
         }
 
@@ -1274,10 +1280,12 @@ public class DetailFragment extends Fragment {
     /**
      * True when a field is a DID reference: named "did" with a 64-hex content-hash value.
      * Such a DID points to a document stored on DISK that can be downloaded by its hash.
-     * Applies to the DID field of any FcEntity (e.g. {@link Protocol#getDid()}).
+     * Applies to the DID field of any FcEntity (e.g. {@link Protocol#getDid()}) and to a
+     * nested one such as an App download entry's ({@code downloads[0][did]}).
      */
     private boolean isDidField(String fieldName, String value) {
-        return "did".equalsIgnoreCase(fieldName)
+        return fieldName != null
+                && ("did".equalsIgnoreCase(fieldName) || fieldName.toLowerCase(java.util.Locale.ROOT).endsWith("[did]"))
                 && value != null
                 && value.matches("[0-9a-fA-F]{64}");
     }
@@ -1301,8 +1309,11 @@ public class DetailFragment extends Fragment {
         HatManager hatManager = HatManager.getInstance(requireContext(), liveFid);
         DataSyncManager dataSyncManager = new DataSyncManager(requireContext(), hatManager);
 
-        // Reference the source object's details on the created HAT.
-        String hatName = deriveEntityName();
+        // Name the HAT after the original file when it is known (an App download entry's
+        // link), so saving or sharing it gives e.g. Freer-3.6.1.apk rather than the DID.
+        // Otherwise reference the source object's name.
+        String fileName = didFileNames.get(did.toLowerCase(java.util.Locale.ROOT));
+        String hatName = fileName != null ? fileName : deriveEntityName();
         String hatDesc = currentEntityClass != null
                 ? currentEntityClass.getSimpleName()
                     + (currentEntity != null && currentEntity.getId() != null ? " " + currentEntity.getId() : "")
@@ -1326,6 +1337,28 @@ public class DetailFragment extends Fragment {
                 }
             });
         }).start();
+    }
+
+    /**
+     * The file name at the end of a download link (e.g. .../releases/download/v3.6.1/Freer-3.6.1.apk
+     * gives Freer-3.6.1.apk), or null when the link has no usable file name.
+     */
+    static String fileNameFromLink(String link) {
+        if (link == null || link.isEmpty()) return null;
+        String name;
+        try {
+            name = android.net.Uri.parse(link.trim()).getLastPathSegment();
+        } catch (Exception e) {
+            return null;
+        }
+        if (name == null) return null;
+        name = name.trim();
+        if (name.isEmpty() || name.length() > 200 || name.startsWith(".")
+                || name.indexOf('.') <= 0 || name.endsWith(".")
+                || name.contains("/") || name.contains("\\") || name.contains(":")) {
+            return null;
+        }
+        return name;
     }
 
     /**

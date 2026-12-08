@@ -954,6 +954,10 @@ public class DataSyncManager {
             hat.setName(name);
             hat.setDesc(desc);
             hatManager.addHat(hat);
+        } else if ((hat.getName() == null || hat.getName().isEmpty() || hat.getName().equalsIgnoreCase(did))
+                && name != null && !name.isEmpty()) {
+            // An unnamed HAT would be saved and shared under its DID; give it the name.
+            hat.setName(name);
         }
 
         // Ensure the HAT carries a DISK location so downloadData() can resolve the server.
