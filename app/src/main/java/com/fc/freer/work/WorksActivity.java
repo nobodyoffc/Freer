@@ -466,7 +466,7 @@ public class WorksActivity extends RecordListActivity<WorksActivity.Row> {
         String tag = String.valueOf(work.getId());
         thumb.setTag(tag);
         int sizePx = dp(56);
-        // Other people's pictures are fetched on their detail page, not for a whole list;
+        // Other people's pictures are fetched when their thumbnail is tapped, not for a whole list;
         // favorites are few and chosen, so theirs are fetched too.
         boolean download = tab == MINE || tab == DELETED || tab == DRAFTS || tab == FAVORITES;
         TokenLogoManager.Callback show = bitmap -> {
@@ -481,11 +481,14 @@ public class WorksActivity extends RecordListActivity<WorksActivity.Row> {
             TokenLogoManager.getInstance(this).loadCover(work.getCover(), sizePx, download, show);
         }
 
-        // A published Video plays from its ▶; the rest of the row opens it without playing.
-        if (kind == WorkKind.VIDEO && row.draft == null && !pick && !selecting
-                && work.getDid() != null && work.getDid().toLowerCase(Locale.ROOT).matches("[0-9a-f]{64}")) {
-            v.play.setVisibility(View.VISIBLE);
-            v.play.setOnClickListener(x -> openWork(row, true));
+        // A published work's thumbnail opens its content on the viewer (a Video plays, with
+        // a ▶ to say so); the rest of the row opens its detail page.
+        if (row.draft == null && !pick && !selecting && WorkViewerActivity.validDid(work.getDid())) {
+            thumb.setOnClickListener(x -> viewWork(row));
+            if (kind == WorkKind.VIDEO) {
+                v.play.setVisibility(View.VISIBLE);
+                v.play.setOnClickListener(x -> viewWork(row));
+            }
         }
 
         // A bookmark on every published row but the Favorites tab's own, which has the drag
@@ -515,20 +518,24 @@ public class WorksActivity extends RecordListActivity<WorksActivity.Row> {
             finishWith(row.work.getId());
             return;
         }
-        openWork(row, false);
+        markRead(row);
+        Intent intent = new Intent(this, WorkDetailActivity.class);
+        intent.putExtra(WorkKind.EXTRA, kind.name());
+        intent.putExtra(WorkDetailActivity.EXTRA_WORK, JsonUtils.toJson(row.work));
+        detailLauncher.launch(intent);
     }
 
-    /** Opens a published row's detail page; with {@code play}, a Video starts at once. */
-    private void openWork(Row row, boolean play) {
+    /** Opens a published row's content on the viewer, downloading it if need be. */
+    private void viewWork(Row row) {
+        markRead(row);
+        WorkViewerActivity.open(this, kind, row.work);
+    }
+
+    private void markRead(Row row) {
         if (row.followed != null && row.followed.isUnread()) {
             String id = row.work.getId();
             new Thread(() -> new WorkStore(fid).markRead(kind, id)).start();
         }
-        Intent intent = new Intent(this, WorkDetailActivity.class);
-        intent.putExtra(WorkKind.EXTRA, kind.name());
-        intent.putExtra(WorkDetailActivity.EXTRA_WORK, JsonUtils.toJson(row.work));
-        if (play) intent.putExtra(WorkDetailActivity.EXTRA_PLAY, true);
-        detailLauncher.launch(intent);
     }
 
     // ---- batch actions ----

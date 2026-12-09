@@ -864,6 +864,12 @@
             android:exported="false"
             android:screenOrientation="portrait"/>
 
+        <!-- Turns with the phone without restarting, so a playing video keeps its place. -->
+        <activity
+            android:name="com.fc.freer.work.WorkViewerActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:exported="false"/>
+
         <activity
             android:name="com.fc.freer.work.PublishWorkActivity"
             android:exported="false"

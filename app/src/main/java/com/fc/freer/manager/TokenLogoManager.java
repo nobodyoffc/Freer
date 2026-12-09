@@ -21,6 +21,7 @@ import java.io.File;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Map;
+import java.util.function.LongConsumer;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -115,6 +116,12 @@ public final class TokenLogoManager {
      * already on the phone is shown, so a list of other people's images costs no DISK reads.
      */
     public void loadImage(Image image, int sizePx, boolean allowDownload, Callback callback) {
+        loadImage(image, sizePx, allowDownload, null, callback);
+    }
+
+    /** As {@link #loadImage(Image, int, boolean, Callback)}, reporting a download's progress. */
+    public void loadImage(Image image, int sizePx, boolean allowDownload, LongConsumer progress,
+                          Callback callback) {
         if (image == null) {
             callback.onLogo(null);
             return;
@@ -122,7 +129,7 @@ public final class TokenLogoManager {
         executor.execute(() -> {
             Bitmap picture = null;
             try {
-                picture = pictureBlocking(image, sizePx, allowDownload);
+                picture = pictureBlocking(image, sizePx, allowDownload, progress);
             } catch (Exception e) {
                 TimberLogger.w(TAG, "picture of %s: %s", image.getId(), e.getMessage());
             }
@@ -138,6 +145,12 @@ public final class TokenLogoManager {
      * be its deployer's. With {@code allowDownload} false only bytes already here are shown.
      */
     public void loadCover(String imageId, int sizePx, boolean allowDownload, Callback callback) {
+        loadCover(imageId, sizePx, allowDownload, null, callback);
+    }
+
+    /** As {@link #loadCover(String, int, boolean, Callback)}, reporting a download's progress. */
+    public void loadCover(String imageId, int sizePx, boolean allowDownload, LongConsumer progress,
+                          Callback callback) {
         if (imageId == null || !imageId.matches("[0-9a-f]{64}")) {
             callback.onLogo(null);
             return;
@@ -147,7 +160,7 @@ public final class TokenLogoManager {
             try {
                 Image image = imageRecord(imageId);
                 if (image != null && !Boolean.TRUE.equals(image.getDeleted())) {
-                    picture = pictureBlocking(image, sizePx, allowDownload);
+                    picture = pictureBlocking(image, sizePx, allowDownload, progress);
                 }
             } catch (Exception e) {
                 TimberLogger.w(TAG, "cover %s: %s", imageId, e.getMessage());
@@ -182,6 +195,13 @@ public final class TokenLogoManager {
         }
     }
 
+    /** The picture with this did if it is on the phone, else null. */
+    public File pictureFile(String did) {
+        if (did == null || !did.toLowerCase().matches("[0-9a-f]{64}")) return null;
+        File file = new File(dir, did.toLowerCase());
+        return file.isFile() && file.length() > 0 ? file : null;
+    }
+
     /** Remembers a record this phone just carved, so it shows before the index has it. */
     public void remember(Image image) {
         if (image == null || image.getId() == null) return;
@@ -194,10 +214,10 @@ public final class TokenLogoManager {
     private Bitmap loadBlocking(Token token, int sizePx) {
         Image image = imageRecord(token.getLogo());
         if (!showsLogo(token, image)) return null;
-        return pictureBlocking(image, sizePx, true);
+        return pictureBlocking(image, sizePx, true, null);
     }
 
-    private Bitmap pictureBlocking(Image image, int sizePx, boolean allowDownload) {
+    private Bitmap pictureBlocking(Image image, int sizePx, boolean allowDownload, LongConsumer progress) {
         String did = image.getDid() == null ? null : image.getDid().toLowerCase();
         if (did == null || !did.matches("[0-9a-f]{64}")) return null;
 
@@ -211,7 +231,7 @@ public final class TokenLogoManager {
             Long failed = failedAt.get(did);
             if (failed != null && System.currentTimeMillis() - failed < RETRY_AFTER_MS) return null;
             File tmp = new File(dir, did + ".part");
-            boolean ok = new DataSyncManager(context, null).downloadVerified(did, image.getLocas(), tmp, MAX_BYTES);
+            boolean ok = new DataSyncManager(context, null).downloadVerified(did, image.getLocas(), image.getPublisher(), tmp, MAX_BYTES, progress);
             if (!ok || !tmp.renameTo(file)) {
                 //noinspection ResultOfMethodCallIgnored
                 tmp.delete();

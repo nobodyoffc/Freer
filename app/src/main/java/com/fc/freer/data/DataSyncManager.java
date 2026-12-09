@@ -521,6 +521,17 @@ public class DataSyncManager {
 
     public boolean downloadVerified(String did, List<String> locas, File outputFile, long maxBytes,
                                     LongConsumer progress) {
+        return downloadVerified(did, locas, null, outputFile, maxBytes, progress);
+    }
+
+    /**
+     * As {@link #downloadVerified(String, List, File, long, LongConsumer)}, and when neither
+     * this FID's DISK nor the record's {@code locas} hold it, the DISK named in
+     * {@code publisher}'s home map: where the publisher keeps their files, even when the
+     * record names no location.
+     */
+    public boolean downloadVerified(String did, List<String> locas, String publisher, File outputFile,
+                                    long maxBytes, LongConsumer progress) {
         if (did == null || !did.matches("[0-9a-fA-F]{64}") || outputFile == null) return false;
         List<FapiClient> clients = new ArrayList<>();
         FapiClient defaultClient = getFapiClient();
@@ -538,22 +549,51 @@ public class DataSyncManager {
             }
         }
         for (FapiClient c : clients) {
-            try {
-                reportTotal(c, did, progress);
-                // diskGet already checked the bytes against the DID (DiskRangeDownloader).
-                if (c.diskGet(did, outputFile, progress, partFile(did)) == null) continue;
-                if (outputFile.length() > maxBytes) {
-                    TimberLogger.w(TAG, "downloadVerified: %s from %s is too large", did, c.getServerUrl());
-                    outputFile.delete();
-                    continue;
-                }
-                return true;
-            } catch (Exception e) {
-                TimberLogger.w(TAG, "downloadVerified: %s failed: %s", did, e.getMessage());
-                outputFile.delete();
-            }
+            if (downloadFrom(c, did, outputFile, maxBytes, progress)) return true;
+        }
+        FapiClient publisherDisk = publisherDisk(publisher);
+        if (publisherDisk != null && !clients.contains(publisherDisk)) {
+            TimberLogger.i(TAG, "downloadVerified: %s trying publisher %s's DISK %s",
+                    did, publisher, publisherDisk.getServerUrl());
+            return downloadFrom(publisherDisk, did, outputFile, maxBytes, progress);
         }
         return false;
+    }
+
+    private boolean downloadFrom(FapiClient c, String did, File outputFile, long maxBytes, LongConsumer progress) {
+        try {
+            reportTotal(c, did, progress);
+            // diskGet already checked the bytes against the DID (DiskRangeDownloader).
+            if (c.diskGet(did, outputFile, progress, partFile(did)) == null) return false;
+            if (outputFile.length() > maxBytes) {
+                TimberLogger.w(TAG, "downloadVerified: %s from %s is too large", did, c.getServerUrl());
+                outputFile.delete();
+                return false;
+            }
+            return true;
+        } catch (Exception e) {
+            TimberLogger.w(TAG, "downloadVerified: %s failed: %s", did, e.getMessage());
+            outputFile.delete();
+            return false;
+        }
+    }
+
+    /** The DISK {@code fid}'s on-chain home map names, or null. */
+    private FapiClient publisherDisk(String fid) {
+        if (fid == null || fid.isEmpty()) return null;
+        try {
+            Object base = ApiCenter.getInstance().getClient(Service.ServiceType.FAPI_No1_NrC7);
+            if (!(base instanceof FapiClient chain)) return null;
+            com.fc.fc_ajdk.data.fchData.Freer freer = chain.getFreer(fid);
+            if (freer == null || freer.getHome() == null || freer.getHome().isEmpty()) return null;
+            String url = chain.getHomeServiceResolver().resolveFromHome(freer.getHome(), com.fc.fc_ajdk.constants.Constants.DISK_NO1_NRC7, chain);
+            if (url == null || url.isEmpty()) return null;
+            if (!url.toLowerCase().startsWith(FUDP_LOCATION_PREFIX)) url = FUDP_LOCATION_PREFIX + url;
+            return getFapiClientForLoca(url);
+        } catch (Exception e) {
+            TimberLogger.w(TAG, "publisherDisk(%s): %s", fid, e.getMessage());
+            return null;
+        }
     }
 
     /**

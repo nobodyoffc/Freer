@@ -619,7 +619,7 @@ public final class WorkManager {
         File tmp = new File(cached.getPath() + ".part");
         //noinspection ResultOfMethodCallIgnored
         tmp.delete();
-        boolean ok = new DataSyncManager(context, null).downloadVerified(did, work.getLocas(), tmp, kind.maxBytes, progress);
+        boolean ok = new DataSyncManager(context, null).downloadVerified(did, work.getLocas(), work.getPublisher(), tmp, kind.maxBytes, progress);
         if (!ok || !tmp.renameTo(cached)) {
             //noinspection ResultOfMethodCallIgnored
             tmp.delete();

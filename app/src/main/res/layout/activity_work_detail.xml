@@ -25,6 +25,7 @@
                 android:layout_marginBottom="8dp"
                 android:adjustViewBounds="true"
                 android:contentDescription="@string/work_field_cover"
+                android:foreground="?attr/selectableItemBackground"
                 android:maxHeight="220dp"
                 android:scaleType="fitCenter"
                 android:visibility="gone" />
@@ -35,15 +36,9 @@
                 android:layout_height="wrap_content"
                 android:adjustViewBounds="true"
                 android:contentDescription="@string/menu_image"
+                android:foreground="?attr/selectableItemBackground"
                 android:maxHeight="420dp"
                 android:scaleType="fitCenter"
-                android:visibility="gone" />
-
-            <VideoView
-                android:id="@+id/work_video"
-                android:layout_width="match_parent"
-                android:layout_height="240dp"
-                android:layout_gravity="center_horizontal"
                 android:visibility="gone" />
 
             <TextView
@@ -65,41 +60,6 @@
                 android:layout_marginBottom="8dp"
                 android:textColor="@color/hint"
                 android:textSize="13sp" />
-
-            <!-- A Text's or Video's download progress, under the status line while fetching. -->
-            <ProgressBar
-                android:id="@+id/work_progress"
-                style="?android:attr/progressBarStyleHorizontal"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:indeterminate="true"
-                android:max="1000"
-                android:visibility="gone" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_horizontal"
-                android:orientation="horizontal">
-
-                <Button
-                    android:id="@+id/work_fetch_button"
-                    style="@style/ButtonStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="8dp"
-                    android:text="@string/video_fetch_play"
-                    android:visibility="gone" />
-
-                <Button
-                    android:id="@+id/work_open_button"
-                    style="@style/ButtonStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/work_open_with"
-                    android:visibility="gone" />
-            </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/work_fields"

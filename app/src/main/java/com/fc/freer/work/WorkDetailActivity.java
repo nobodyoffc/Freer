@@ -9,20 +9,15 @@ import android.os.Bundle;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.View;
-import android.widget.Button;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.MediaController;
-import android.widget.ProgressBar;
 import android.widget.TextView;
-import android.widget.VideoView;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
-import androidx.core.content.FileProvider;
 
 import com.fc.fc_ajdk.data.fcData.KeyInfo;
 import com.fc.fc_ajdk.data.feipData.Work;
@@ -38,33 +33,22 @@ import com.fc.freer.utils.SecurePrikeyManager;
 import com.fc.freer.utils.ToastUtils;
 
 import java.io.File;
-import java.nio.ByteBuffer;
-import java.nio.charset.CodingErrorAction;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.Collections;
 import java.util.List;
 
 /**
- * One published Text, Image or Video: the work itself (fetched from its DISK locations and
- * shown only when it hashes to the record's did), its record, and for the publisher update,
- * delete and recover. A picture or a text loads on opening; a video only when asked, since it
- * may be large.
+ * One published Text, Image or Video: its record, and for the publisher update, delete and
+ * recover. Nothing is downloaded here unasked: a picture, cover or text already on this phone
+ * is shown, and the open icons beside the DID and cover fields fetch and show the rest on
+ * {@link WorkViewerActivity}.
  */
 public class WorkDetailActivity extends BaseCryptoActivity {
     public static final String EXTRA_WORK = "work_json";
-    /** Set by a Video row's ▶: fetch and play at once instead of offering the button. */
-    public static final String EXTRA_PLAY = "play";
-
-    /** Larger texts are opened in another app rather than drawn in a TextView. */
-    private static final long MAX_INLINE_TEXT = 1L << 20;
 
     private WorkKind kind;
     private Work work;
     private String fid;
     private boolean changed;
-    private boolean fetching;
-    private File fetched;
 
     private ActivityResultLauncher<Intent> updateLauncher;
     private WorkRemarks remarks;
@@ -87,7 +71,6 @@ public class WorkDetailActivity extends BaseCryptoActivity {
             String json = result.getData().getStringExtra(EXTRA_WORK);
             if (json != null) {
                 work = JsonUtils.fromJson(json, Work.class);
-                fetched = null;
                 markChanged();
                 render();
             }
@@ -113,6 +96,8 @@ public class WorkDetailActivity extends BaseCryptoActivity {
         super.onRestart();
         // Back from rating a remark: its mean moves only when the chain re-indexes, so re-read.
         if (remarks != null) remarks.load(true);
+        // Back from the viewer: what it fetched is on the phone now.
+        if (work != null) showLocal();
     }
 
     @Override
@@ -138,8 +123,8 @@ public class WorkDetailActivity extends BaseCryptoActivity {
                 .setNegativeButton(R.string.cancel, null)
                 .show());
         findViewById(R.id.work_recover_button).setOnClickListener(v -> setDeleted(false));
-        findViewById(R.id.work_fetch_button).setOnClickListener(v -> fetchBody());
-        findViewById(R.id.work_open_button).setOnClickListener(v -> openElsewhere());
+        findViewById(R.id.work_picture).setOnClickListener(v -> WorkViewerActivity.open(this, kind, work));
+        findViewById(R.id.work_cover).setOnClickListener(v -> WorkViewerActivity.openCover(this, kind, work));
         findViewById(R.id.work_favorite_button).setOnClickListener(v -> toggleFavorite());
         findViewById(R.id.work_rate_button).setOnClickListener(v -> {
             Intent intent = new Intent(this, com.fc.freer.home.RateActivity.class);
@@ -201,13 +186,6 @@ public class WorkDetailActivity extends BaseCryptoActivity {
         }).start();
     }
 
-    @Override
-    protected void onPause() {
-        super.onPause();
-        VideoView video = findViewById(R.id.work_video);
-        if (video != null && video.isPlaying()) video.pause();
-    }
-
     private void render() {
         boolean owner = WorkManager.isOwner(work, fid);
         boolean deleted = Boolean.TRUE.equals(work.getDeleted());
@@ -218,7 +196,6 @@ public class WorkDetailActivity extends BaseCryptoActivity {
         findViewById(R.id.work_rate_button).setVisibility(
                 !owner && !deleted && fid != null && work.getId() != null ? View.VISIBLE : View.GONE);
         showFavorite();
-        loadCover();
 
         LinearLayout fields = findViewById(R.id.work_fields);
         fields.removeAllViews();
@@ -231,8 +208,14 @@ public class WorkDetailActivity extends BaseCryptoActivity {
         field(fields, R.string.image_field_authors, join(work.getAuthors()), false);
         field(fields, R.string.image_field_format, work.getFormat(), false);
         field(fields, R.string.image_field_lang, work.getLang(), false);
-        field(fields, R.string.image_field_did, work.getDid(), true);
-        if (kind.hasCover()) field(fields, R.string.work_field_cover, work.getCover(), true);
+        field(fields, R.string.image_field_did, work.getDid(), true,
+                hasDid() ? (kind == WorkKind.VIDEO ? R.drawable.ic_play : R.drawable.ic_visibility) : 0,
+                () -> WorkViewerActivity.open(this, kind, work));
+        if (kind.hasCover()) {
+            field(fields, R.string.work_field_cover, work.getCover(), true,
+                    WorkViewerActivity.validDid(work.getCover()) ? R.drawable.ic_visibility : 0,
+                    () -> WorkViewerActivity.openCover(this, kind, work));
+        }
         locas(fields, work.getLocas());
         field(fields, R.string.image_field_height,
                 work.getBirthHeight() == null ? null : String.valueOf(work.getBirthHeight()), false);
@@ -242,46 +225,68 @@ public class WorkDetailActivity extends BaseCryptoActivity {
         }
         if (deleted) field(fields, R.string.image_field_deleted, getString(R.string.confirm), false);
 
-        findViewById(R.id.work_picture).setVisibility(View.GONE);
-        findViewById(R.id.work_body).setVisibility(View.GONE);
-        findViewById(R.id.work_video).setVisibility(View.GONE);
-        findViewById(R.id.work_fetch_button).setVisibility(View.GONE);
-        findViewById(R.id.work_open_button).setVisibility(View.GONE);
+        showLocal();
+    }
+
+    /**
+     * What is already on this phone, and nothing more: the cover, an Image's picture, a Text's
+     * body. Fetching the rest is the open icons' job (on {@link WorkViewerActivity}).
+     */
+    private void showLocal() {
+        int width = getResources().getDisplayMetrics().widthPixels;
+        ImageView cover = findViewById(R.id.work_cover);
+        cover.setVisibility(View.GONE);
+        String coverId = kind.hasCover() ? work.getCover() : null;
+        cover.setTag(coverId);
+        if (coverId != null) {
+            TokenLogoManager.getInstance(this).loadCover(coverId, width, false, bitmap -> {
+                if (isFinishing() || bitmap == null || !coverId.equals(cover.getTag())) return;
+                cover.setImageBitmap(bitmap);
+                cover.setVisibility(View.VISIBLE);
+            });
+        }
+
+        ImageView picture = findViewById(R.id.work_picture);
+        TextView body = findViewById(R.id.work_body);
+        picture.setVisibility(View.GONE);
+        body.setVisibility(View.GONE);
         if (!hasDid()) {
             status(getString(R.string.image_no_did));
             return;
         }
+        Work shown = work;
         if (kind == WorkKind.IMAGE) {
-            loadPicture();
-        } else if (kind == WorkKind.TEXT || WorkManager.cachedFile(this, work.getDid()).exists()
-                || (kind == WorkKind.VIDEO && getIntent().getBooleanExtra(EXTRA_PLAY, false))) {
-            fetchBody();
-        } else {
-            status(null);
-            Button fetch = findViewById(R.id.work_fetch_button);
-            fetch.setText(R.string.video_fetch_play);
-            fetch.setVisibility(View.VISIBLE);
+            TokenLogoManager.getInstance(this).loadImage(work, width, false, bitmap -> {
+                if (isFinishing() || shown != work) return;
+                if (bitmap == null) {
+                    status(getString(R.string.work_not_downloaded));
+                    return;
+                }
+                picture.setImageBitmap(bitmap);
+                picture.setVisibility(View.VISIBLE);
+                status(null);
+            });
+            return;
         }
-    }
-
-    /** A Text's or Video's cover: the Image its record names, as that Image is now. */
-    private void loadCover() {
-        ImageView cover = findViewById(R.id.work_cover);
-        cover.setVisibility(View.GONE);
-        String coverId = kind.hasCover() ? work.getCover() : null;
-        if (coverId == null) return;
-        cover.setTag(coverId);
-        TokenLogoManager.getInstance(this).loadCover(coverId, getResources().getDisplayMetrics().widthPixels, true,
-                bitmap -> {
-                    if (isFinishing() || bitmap == null || !coverId.equals(cover.getTag())) return;
-                    cover.setImageBitmap(bitmap);
-                    cover.setVisibility(View.VISIBLE);
-                });
+        File file = WorkManager.cachedFile(this, work.getDid());
+        if (!file.exists() || file.length() == 0) {
+            status(getString(R.string.work_not_downloaded));
+            return;
+        }
+        status(null);
+        if (kind != WorkKind.TEXT) return;
+        new Thread(() -> {
+            String inline = WorkViewerActivity.inlineText(file, shown.getFormat());
+            runOnUiThread(() -> {
+                if (isFinishing() || shown != work || inline == null) return;
+                body.setText(inline);
+                body.setVisibility(View.VISIBLE);
+            });
+        }).start();
     }
 
     private boolean hasDid() {
-        String did = work.getDid();
-        return did != null && did.toLowerCase().matches("[0-9a-f]{64}");
+        return WorkViewerActivity.validDid(work.getDid());
     }
 
     private void status(String text) {
@@ -290,174 +295,13 @@ public class WorkDetailActivity extends BaseCryptoActivity {
         status.setVisibility(text == null ? View.GONE : View.VISIBLE);
     }
 
-    private void loadPicture() {
-        ImageView picture = findViewById(R.id.work_picture);
-        status(getString(kind.fetching));
-        int width = getResources().getDisplayMetrics().widthPixels;
-        String expected = work.getId() + "@" + work.getDid();
-        picture.setTag(expected);
-        TokenLogoManager.getInstance(this).loadImage(work, width, bitmap -> {
-            if (isFinishing() || !expected.equals(picture.getTag())) return;
-            if (bitmap == null) {
-                status(getString(R.string.image_not_verified));
-                return;
-            }
-            picture.setImageBitmap(bitmap);
-            picture.setVisibility(View.VISIBLE);
-            status(null);
-        });
-    }
-
-    /** Fetches a Text or Video body, then shows it. */
-    private void fetchBody() {
-        if (fetching) return;
-        fetching = true;
-        findViewById(R.id.work_fetch_button).setVisibility(View.GONE);
-        status(getString(kind.fetching));
-        Work requested = work;
-        ProgressBar bar = findViewById(R.id.work_progress);
-        bar.setIndeterminate(true);
-        bar.setVisibility(View.VISIBLE);
-        FetchProgress progress = new FetchProgress(bar, requested);
-        new Thread(() -> {
-            File file = WorkManager.fetch(this, kind, requested, progress);
-            String inline = kind == WorkKind.TEXT && file != null ? inlineText(file, requested.getFormat()) : null;
-            runOnUiThread(() -> {
-                fetching = false;
-                progress.stop();
-                bar.setVisibility(View.GONE);
-                if (isFinishing() || requested != work) return;
-                if (file == null) {
-                    status(getString(R.string.image_not_verified));
-                    Button retry = findViewById(R.id.work_fetch_button);
-                    retry.setText(R.string.work_try_again);
-                    retry.setVisibility(View.VISIBLE);
-                    return;
-                }
-                fetched = file;
-                status(null);
-                findViewById(R.id.work_open_button).setVisibility(View.VISIBLE);
-                if (kind == WorkKind.TEXT) {
-                    if (inline != null) {
-                        TextView body = findViewById(R.id.work_body);
-                        body.setText(inline);
-                        body.setVisibility(View.VISIBLE);
-                    } else {
-                        status(getString(R.string.text_open_elsewhere));
-                    }
-                } else {
-                    play(file);
-                }
-            });
-        }).start();
-    }
-
-    /**
-     * Draws a fetch's progress on the bar and status line, at most five times a second, while
-     * the page still shows the work being fetched.
-     */
-    private final class FetchProgress implements com.fc.freer.data.DataSyncManager.TransferProgress {
-        private final ProgressBar bar;
-        private final Work requested;
-        private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
-        private final long startedAt = android.os.SystemClock.elapsedRealtime();
-        private volatile long total;
-        private volatile long received;
-        private volatile boolean stopped;
-        private boolean pending;
-
-        FetchProgress(ProgressBar bar, Work requested) {
-            this.bar = bar;
-            this.requested = requested;
-        }
-
-        @Override
-        public void onTotal(long totalBytes) {
-            total = totalBytes;
-            received = 0;
-            schedule();
-        }
-
-        @Override
-        public void accept(long bytes) {
-            received = bytes;
-            schedule();
-        }
-
-        void stop() {
-            stopped = true;
-            main.removeCallbacksAndMessages(null);
-        }
-
-        private void schedule() {
-            main.post(() -> {
-                if (pending || stopped) return;
-                pending = true;
-                main.postDelayed(this::draw, 200);
-            });
-        }
-
-        private void draw() {
-            pending = false;
-            if (stopped || isFinishing() || requested != work) return;
-            long t = total;
-            long r = received;
-            if (t > 0) {
-                bar.setIndeterminate(false);
-                bar.setProgress((int) Math.min(1000, r * 1000 / t));
-            }
-            status(getString(kind.fetching) + "\n" + com.fc.freer.ui.DownloadProgressDialog.describe(
-                    WorkDetailActivity.this, r, t, android.os.SystemClock.elapsedRealtime() - startedAt));
-        }
-    }
-
-    /** The body as text when it is a small plain-text file in UTF-8, else null. */
-    private static String inlineText(File file, String format) {
-        if (file.length() > MAX_INLINE_TEXT) return null;
-        if (format != null && !format.isEmpty() && !format.startsWith("text/")) return null;
-        try {
-            byte[] bytes = Files.readAllBytes(file.toPath());
-            return StandardCharsets.UTF_8.newDecoder()
-                    .onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .decode(ByteBuffer.wrap(bytes)).toString();
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    private void play(File file) {
-        VideoView video = findViewById(R.id.work_video);
-        MediaController controller = new MediaController(this);
-        controller.setAnchorView(video);
-        video.setMediaController(controller);
-        video.setVideoURI(Uri.fromFile(file));
-        video.setOnPreparedListener(player -> controller.show(3000));
-        video.setOnErrorListener((player, what, extra) -> {
-            video.setVisibility(View.GONE);
-            status(getString(R.string.video_cannot_play));
-            return true;
-        });
-        video.setVisibility(View.VISIBLE);
-        video.start();
-    }
-
-    /** Hands the verified copy to another app: a PDF reader, a word processor, a player. */
-    private void openElsewhere() {
-        if (fetched == null || !fetched.exists()) return;
-        try {
-            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", fetched);
-            String type = work.getFormat();
-            if (type == null || type.isEmpty()) type = kind == WorkKind.VIDEO ? "video/*" : "text/plain";
-            Intent intent = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, type)
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            startActivity(Intent.createChooser(intent, getString(R.string.work_open_with)));
-        } catch (Exception e) {
-            ToastUtils.makeText(this, R.string.work_no_app);
-        }
-    }
-
     private void field(LinearLayout parent, int label, String value, boolean copyable) {
+        field(parent, label, value, copyable, 0, null);
+    }
+
+    /** A field; with {@code icon} non-zero, an icon after the value runs {@code action}. */
+    private void field(LinearLayout parent, int label, String value, boolean copyable,
+                       int icon, Runnable action) {
         if (value == null || value.isEmpty()) return;
         TextView name = new TextView(this);
         name.setText(label);
@@ -476,7 +320,24 @@ public class WorkDetailActivity extends BaseCryptoActivity {
             text.setTextColor(ContextCompat.getColor(this, R.color.accent));
             text.setOnClickListener(v -> copy(value));
         }
-        parent.addView(text);
+        if (icon == 0 || action == null) {
+            parent.addView(text);
+            return;
+        }
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        row.addView(text, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        ImageButton open = new ImageButton(this);
+        open.setImageResource(icon);
+        open.setImageTintList(android.content.res.ColorStateList.valueOf(ContextCompat.getColor(this, R.color.accent)));
+        TypedValue ripple = new TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true);
+        open.setBackgroundResource(ripple.resourceId);
+        open.setContentDescription(getString(R.string.work_open));
+        open.setOnClickListener(v -> action.run());
+        row.addView(open, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        parent.addView(row);
     }
 
     /** DISK entries are listed; https ones are offered as links, never fetched unasked (rule 4). */

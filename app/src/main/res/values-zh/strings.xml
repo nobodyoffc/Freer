@@ -1679,6 +1679,8 @@
     <string name="work_field_cover">封面图片</string>
     <string name="work_try_again">重试</string>
     <string name="work_open_with">用其他应用打开…</string>
+    <string name="work_open">打开</string>
+    <string name="work_not_downloaded">尚未下载到本机。点DID旁的图标即可下载并打开。</string>
     <string name="work_no_app">手机上没有能打开它的应用。</string>
     <string name="work_tab_following">关注</string>
     <string name="work_tab_drafts">草稿</string>

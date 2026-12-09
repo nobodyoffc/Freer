@@ -689,6 +689,8 @@ public abstract class RecordListActivity<T> extends BaseCryptoActivity {
             views.title.setTypeface(null, Typeface.BOLD);
             views.thumb.setImageDrawable(null);
             views.thumb.setTag(null);
+            views.thumb.setOnClickListener(null);
+            views.thumb.setClickable(false);
             views.badge.setVisibility(View.GONE);
             views.play.setVisibility(View.GONE);
             views.play.setOnClickListener(null);
