@@ -616,15 +616,16 @@ public class DataSyncManager {
     public boolean downloadData(Hat hat, byte[] prikey, File outputFile, LongConsumer progressCallback) {
         if (outputFile == null) return downloadDataGuarded(hat, prikey, null, progressCallback);
         // One download into a file at a time: a second request for it (two taps) waits here,
-        // then finds the first one's verified file instead of downloading and decrypting into
-        // the same file again.
-        return com.fc.freer.utils.KeyedLock.with("download-data:" + outputFile.getAbsolutePath(), () -> {
+        // shown the running download's progress, then finds its verified file instead of
+        // downloading and decrypting into the same file again.
+        return SharedDownload.run("download-data:" + outputFile.getAbsolutePath(), progressCallback,
+                progressCallback instanceof TransferProgress, shared -> {
             if (hat != null && isVerifiedCopy(outputFile, hat.getId())) {
                 TimberLogger.i(TAG, "downloadData: %s already downloaded (%d bytes)",
                         briefId(hat.getId()), outputFile.length());
                 return true;
             }
-            return downloadDataGuarded(hat, prikey, outputFile, progressCallback);
+            return downloadDataGuarded(hat, prikey, outputFile, shared);
         });
     }
 

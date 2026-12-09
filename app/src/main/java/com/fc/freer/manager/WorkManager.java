@@ -617,14 +617,15 @@ public final class WorkManager {
         File cached = cachedFile(context, did);
         if (cached.exists() && cached.length() > 0) return cached;
         // One fetch per work at a time: a second request (the viewer opened twice) waits here,
-        // then finds the first one's file in the cache instead of downloading it again, and
-        // never deletes the temp file the first one is writing.
-        return com.fc.freer.utils.KeyedLock.with("work-fetch:" + did.toLowerCase(), () -> {
+        // shown the running download's progress, then finds its file in the cache instead of
+        // downloading it again, and never deletes the temp file the first one is writing.
+        return com.fc.freer.data.SharedDownload.run("work-fetch:" + did.toLowerCase(), progress,
+                progress instanceof DataSyncManager.TransferProgress, shared -> {
             if (cached.exists() && cached.length() > 0) return cached;
             File tmp = new File(cached.getPath() + ".part");
             //noinspection ResultOfMethodCallIgnored
             tmp.delete();
-            boolean ok = new DataSyncManager(context, null).downloadVerified(did, work.getLocas(), work.getPublisher(), tmp, kind.maxBytes, progress);
+            boolean ok = new DataSyncManager(context, null).downloadVerified(did, work.getLocas(), work.getPublisher(), tmp, kind.maxBytes, shared);
             if (!ok || !tmp.renameTo(cached)) {
                 //noinspection ResultOfMethodCallIgnored
                 tmp.delete();
