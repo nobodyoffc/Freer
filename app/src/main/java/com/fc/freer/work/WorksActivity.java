@@ -93,6 +93,13 @@ public class WorksActivity extends RecordListActivity<WorksActivity.Row> {
     private ActivityResultLauncher<Intent> publishLauncher;
     private ActivityResultLauncher<Intent> detailLauncher;
     private ActivityResultLauncher<Intent> viewerLauncher;
+    /**
+     * A picture that arrives while this list exists — most often a cover the viewer kept
+     * fetching after it closed — is drawn at once rather than on the next redraw. Held for the
+     * activity's life, not only while it is visible, since the viewer covers it.
+     */
+    private final java.util.function.Consumer<String> pictureArrived =
+            did -> { if (adapter != null) adapter.notifyDataSetChanged(); };
 
     /** Opens the list of {@code kind}. */
     public static Intent intent(Context context, WorkKind kind) {
@@ -133,6 +140,7 @@ public class WorksActivity extends RecordListActivity<WorksActivity.Row> {
         // Back from the viewer: a played Video's cover may be on the phone now.
         viewerLauncher = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),
                 result -> { if (adapter != null) adapter.notifyDataSetChanged(); });
+        TokenLogoManager.getInstance(this).addArrivalListener(pictureArrived);
         super.onCreate(savedInstanceState);
         if (isSessionRedirected()) return;
         if (fid == null) {
@@ -535,6 +543,12 @@ public class WorksActivity extends RecordListActivity<WorksActivity.Row> {
     }
 
     /** Opens a published row's content on the viewer, downloading it if need be. */
+    @Override
+    protected void onDestroy() {
+        TokenLogoManager.getInstance(this).removeArrivalListener(pictureArrived);
+        super.onDestroy();
+    }
+
     private void viewWork(Row row) {
         markRead(row);
         viewerLauncher.launch(WorkViewerActivity.intent(this, kind, row.work));

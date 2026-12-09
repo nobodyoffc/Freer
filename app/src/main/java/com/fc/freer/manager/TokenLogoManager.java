@@ -23,6 +23,8 @@ import java.util.Comparator;
 import java.util.Map;
 import java.util.function.LongConsumer;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -54,6 +56,28 @@ public final class TokenLogoManager {
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<String, Long> failedAt = new ConcurrentHashMap<>();
+
+    /** Told the did of each picture that arrives on the phone, on the main thread. */
+    private final CopyOnWriteArrayList<Consumer<String>> arrivals = new CopyOnWriteArrayList<>();
+
+    /**
+     * Hear about each picture that arrives on the phone (its did, on the main thread), so a
+     * list already showing a row can draw it — a cover the viewer fetched in the background may
+     * land after the list has redrawn. Pair with {@link #removeArrivalListener}.
+     */
+    public void addArrivalListener(Consumer<String> listener) {
+        arrivals.addIfAbsent(listener);
+    }
+
+    public void removeArrivalListener(Consumer<String> listener) {
+        arrivals.remove(listener);
+    }
+
+    private void arrived(String did) {
+        main.post(() -> {
+            for (Consumer<String> listener : arrivals) listener.accept(did);
+        });
+    }
 
     public interface Callback {
         /** On the main thread; null when the token shows no logo. */
@@ -190,6 +214,7 @@ public final class TokenLogoManager {
             }
             failedAt.remove(lower);
             prune();
+            arrived(lower);
         } catch (Exception e) {
             TimberLogger.w(TAG, "seed %s: %s", did, e.getMessage());
         }
@@ -239,6 +264,7 @@ public final class TokenLogoManager {
                 return null;
             }
             prune();
+            arrived(did);
         }
         //noinspection ResultOfMethodCallIgnored
         file.setLastModified(System.currentTimeMillis());
