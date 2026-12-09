@@ -486,12 +486,17 @@ public class WorksActivity extends RecordListActivity<WorksActivity.Row> {
         }
 
         // A published work's thumbnail opens its content on the viewer (a Video plays, with
-        // a ▶ to say so); the rest of the row opens its detail page.
+        // a ▶ to say so; a Text has a document badge); the rest of the row opens its detail page.
         if (row.draft == null && !pick && !selecting && WorkViewerActivity.validDid(work.getDid())) {
             thumb.setOnClickListener(x -> viewWork(row));
             if (kind == WorkKind.VIDEO) {
                 v.play.setVisibility(View.VISIBLE);
                 v.play.setOnClickListener(x -> viewWork(row));
+            } else if (kind == WorkKind.TEXT) {
+                v.badge.setImageResource(R.drawable.ic_article);
+                v.badge.setImageTintList(android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE));
+                v.badge.setContentDescription(getString(R.string.work_read));
+                v.badge.setVisibility(View.VISIBLE);
             }
         }
 

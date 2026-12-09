@@ -18,41 +18,6 @@
             android:orientation="vertical"
             android:padding="16dp">
 
-            <ImageView
-                android:id="@+id/work_cover"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:adjustViewBounds="true"
-                android:contentDescription="@string/work_field_cover"
-                android:foreground="?attr/selectableItemBackground"
-                android:maxHeight="220dp"
-                android:scaleType="fitCenter"
-                android:visibility="gone" />
-
-            <ImageView
-                android:id="@+id/work_picture"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:adjustViewBounds="true"
-                android:contentDescription="@string/menu_image"
-                android:foreground="?attr/selectableItemBackground"
-                android:maxHeight="420dp"
-                android:scaleType="fitCenter"
-                android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/work_body"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:background="@drawable/container_outline"
-                android:lineSpacingMultiplier="1.2"
-                android:padding="12dp"
-                android:textIsSelectable="true"
-                android:textSize="15sp"
-                android:visibility="gone" />
-
             <TextView
                 android:id="@+id/work_status"
                 android:layout_width="match_parent"
@@ -255,6 +220,14 @@
             style="@style/ImageButtonStyle"
             android:contentDescription="@string/recover"
             android:src="@drawable/ic_refresh"
+            android:visibility="gone" />
+
+        <!-- View / Play / Read: the work on the viewer; icon and label set per kind. -->
+        <ImageButton
+            android:id="@+id/work_open_button"
+            style="@style/ImageButtonStyle"
+            android:contentDescription="@string/work_view"
+            android:src="@drawable/ic_visibility"
             android:visibility="gone" />
 
         <ImageButton

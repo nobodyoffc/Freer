@@ -1721,7 +1721,8 @@
     <string name="viewer_full_screen">Full screen</string>
     <string name="viewer_exit_full_screen">Exit full screen</string>
     <string name="work_open">Open</string>
-    <string name="work_not_downloaded">Not on this phone yet. Tap the icon beside its DID to download and open it.</string>
+    <string name="work_view">View</string>
+    <string name="work_read">Read text</string>
     <string name="work_no_app">No app on this phone can open it.</string>
     <string name="work_tab_following">Following</string>
     <string name="work_tab_drafts">Drafts</string>

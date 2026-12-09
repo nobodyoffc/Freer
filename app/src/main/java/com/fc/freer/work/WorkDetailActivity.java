@@ -10,7 +10,6 @@ import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.View;
 import android.widget.ImageButton;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -27,20 +26,18 @@ import com.fc.freer.R;
 import com.fc.freer.favorite.FavoriteKind;
 import com.fc.freer.favorite.FavoriteStore;
 import com.fc.freer.manager.FidManager;
-import com.fc.freer.manager.TokenLogoManager;
 import com.fc.freer.manager.WorkManager;
 import com.fc.freer.utils.SecurePrikeyManager;
 import com.fc.freer.utils.ToastUtils;
 
-import java.io.File;
 import java.util.Collections;
 import java.util.List;
 
 /**
  * One published Text, Image or Video: its record, and for the publisher update, delete and
- * recover. Nothing is downloaded here unasked: a picture, cover or text already on this phone
- * is shown, and the open icons beside the DID and cover fields fetch and show the rest on
- * {@link WorkViewerActivity}.
+ * recover. The work itself is not shown here, nor its cover: the View / Play / Read button in
+ * the bottom bar and the open icons beside the DID and cover fields show them on
+ * {@link WorkViewerActivity}, which downloads them if need be — as the list row's thumbnail does.
  */
 public class WorkDetailActivity extends BaseCryptoActivity {
     public static final String EXTRA_WORK = "work_json";
@@ -96,8 +93,6 @@ public class WorkDetailActivity extends BaseCryptoActivity {
         super.onRestart();
         // Back from rating a remark: its mean moves only when the chain re-indexes, so re-read.
         if (remarks != null) remarks.load(true);
-        // Back from the viewer: what it fetched is on the phone now.
-        if (work != null) showLocal();
     }
 
     @Override
@@ -123,8 +118,12 @@ public class WorkDetailActivity extends BaseCryptoActivity {
                 .setNegativeButton(R.string.cancel, null)
                 .show());
         findViewById(R.id.work_recover_button).setOnClickListener(v -> setDeleted(false));
-        findViewById(R.id.work_picture).setOnClickListener(v -> WorkViewerActivity.open(this, kind, work));
-        findViewById(R.id.work_cover).setOnClickListener(v -> WorkViewerActivity.openCover(this, kind, work));
+        ImageButton open = findViewById(R.id.work_open_button);
+        open.setImageResource(kind == WorkKind.VIDEO ? R.drawable.ic_play
+                : kind == WorkKind.TEXT ? R.drawable.ic_article : R.drawable.ic_visibility);
+        open.setContentDescription(getString(kind == WorkKind.VIDEO ? R.string.record_play
+                : kind == WorkKind.TEXT ? R.string.work_read : R.string.work_view));
+        open.setOnClickListener(v -> WorkViewerActivity.open(this, kind, work));
         findViewById(R.id.work_favorite_button).setOnClickListener(v -> toggleFavorite());
         findViewById(R.id.work_rate_button).setOnClickListener(v -> {
             Intent intent = new Intent(this, com.fc.freer.home.RateActivity.class);
@@ -196,6 +195,9 @@ public class WorkDetailActivity extends BaseCryptoActivity {
         findViewById(R.id.work_rate_button).setVisibility(
                 !owner && !deleted && fid != null && work.getId() != null ? View.VISIBLE : View.GONE);
         showFavorite();
+        // The work on the viewer, as the row's thumbnail opens it; only for a work on chain.
+        findViewById(R.id.work_open_button).setVisibility(
+                hasDid() && work.getId() != null ? View.VISIBLE : View.GONE);
 
         LinearLayout fields = findViewById(R.id.work_fields);
         fields.removeAllViews();
@@ -225,64 +227,7 @@ public class WorkDetailActivity extends BaseCryptoActivity {
         }
         if (deleted) field(fields, R.string.image_field_deleted, getString(R.string.confirm), false);
 
-        showLocal();
-    }
-
-    /**
-     * What is already on this phone, and nothing more: the cover, an Image's picture, a Text's
-     * body. Fetching the rest is the open icons' job (on {@link WorkViewerActivity}).
-     */
-    private void showLocal() {
-        int width = getResources().getDisplayMetrics().widthPixels;
-        ImageView cover = findViewById(R.id.work_cover);
-        cover.setVisibility(View.GONE);
-        String coverId = kind.hasCover() ? work.getCover() : null;
-        cover.setTag(coverId);
-        if (coverId != null) {
-            TokenLogoManager.getInstance(this).loadCover(coverId, width, false, bitmap -> {
-                if (isFinishing() || bitmap == null || !coverId.equals(cover.getTag())) return;
-                cover.setImageBitmap(bitmap);
-                cover.setVisibility(View.VISIBLE);
-            });
-        }
-
-        ImageView picture = findViewById(R.id.work_picture);
-        TextView body = findViewById(R.id.work_body);
-        picture.setVisibility(View.GONE);
-        body.setVisibility(View.GONE);
-        if (!hasDid()) {
-            status(getString(R.string.image_no_did));
-            return;
-        }
-        Work shown = work;
-        if (kind == WorkKind.IMAGE) {
-            TokenLogoManager.getInstance(this).loadImage(work, width, false, bitmap -> {
-                if (isFinishing() || shown != work) return;
-                if (bitmap == null) {
-                    status(getString(R.string.work_not_downloaded));
-                    return;
-                }
-                picture.setImageBitmap(bitmap);
-                picture.setVisibility(View.VISIBLE);
-                status(null);
-            });
-            return;
-        }
-        File file = WorkManager.cachedFile(this, work.getDid());
-        if (!file.exists() || file.length() == 0) {
-            status(getString(R.string.work_not_downloaded));
-            return;
-        }
-        status(null);
-        if (kind != WorkKind.TEXT) return;
-        new Thread(() -> {
-            String inline = WorkViewerActivity.inlineText(file, shown.getFormat());
-            runOnUiThread(() -> {
-                if (isFinishing() || shown != work || inline == null) return;
-                body.setText(inline);
-                body.setVisibility(View.VISIBLE);
-            });
-        }).start();
+        status(hasDid() ? null : getString(R.string.image_no_did));
     }
 
     private boolean hasDid() {
