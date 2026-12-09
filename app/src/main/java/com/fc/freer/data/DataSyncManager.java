@@ -614,6 +614,31 @@ public class DataSyncManager {
     }
 
     public boolean downloadData(Hat hat, byte[] prikey, File outputFile, LongConsumer progressCallback) {
+        if (outputFile == null) return downloadDataGuarded(hat, prikey, null, progressCallback);
+        // One download into a file at a time: a second request for it (two taps) waits here,
+        // then finds the first one's verified file instead of downloading and decrypting into
+        // the same file again.
+        return com.fc.freer.utils.KeyedLock.with("download-data:" + outputFile.getAbsolutePath(), () -> {
+            if (hat != null && isVerifiedCopy(outputFile, hat.getId())) {
+                TimberLogger.i(TAG, "downloadData: %s already downloaded (%d bytes)",
+                        briefId(hat.getId()), outputFile.length());
+                return true;
+            }
+            return downloadDataGuarded(hat, prikey, outputFile, progressCallback);
+        });
+    }
+
+    /** A file already at {@code file} whose content hashes to {@code did}. Hashes only an existing file. */
+    private static boolean isVerifiedCopy(File file, String did) {
+        if (did == null || !file.exists() || file.length() == 0) return false;
+        try {
+            return did.equalsIgnoreCase(Hex.toHex(Hash.sha256x2Bytes(file)));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean downloadDataGuarded(Hat hat, byte[] prikey, File outputFile, LongConsumer progressCallback) {
         try {
             return downloadDataInner(hat, prikey, outputFile, progressCallback);
         } catch (OutOfMemoryError e) {

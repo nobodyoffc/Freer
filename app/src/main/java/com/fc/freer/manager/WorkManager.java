@@ -616,16 +616,22 @@ public final class WorkManager {
         if (did == null || !did.toLowerCase().matches("[0-9a-f]{64}")) return null;
         File cached = cachedFile(context, did);
         if (cached.exists() && cached.length() > 0) return cached;
-        File tmp = new File(cached.getPath() + ".part");
-        //noinspection ResultOfMethodCallIgnored
-        tmp.delete();
-        boolean ok = new DataSyncManager(context, null).downloadVerified(did, work.getLocas(), work.getPublisher(), tmp, kind.maxBytes, progress);
-        if (!ok || !tmp.renameTo(cached)) {
+        // One fetch per work at a time: a second request (the viewer opened twice) waits here,
+        // then finds the first one's file in the cache instead of downloading it again, and
+        // never deletes the temp file the first one is writing.
+        return com.fc.freer.utils.KeyedLock.with("work-fetch:" + did.toLowerCase(), () -> {
+            if (cached.exists() && cached.length() > 0) return cached;
+            File tmp = new File(cached.getPath() + ".part");
             //noinspection ResultOfMethodCallIgnored
             tmp.delete();
-            return null;
-        }
-        return cached;
+            boolean ok = new DataSyncManager(context, null).downloadVerified(did, work.getLocas(), work.getPublisher(), tmp, kind.maxBytes, progress);
+            if (!ok || !tmp.renameTo(cached)) {
+                //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
+                return null;
+            }
+            return cached;
+        });
     }
 
     // ---- carved here, not yet indexed ----
