@@ -3020,6 +3020,9 @@
     <string name="recharge_channel">服务器余额</string>
     <string name="recharge_needed_title">%1$s 余额不足</string>
     <string name="recharge_needed_text">点此充值。确认交易前不会付款。</string>
+    <string name="recharge_needed_dialog">充值前服务器会拒绝付费请求，消息和链上数据可能收不到。确认交易前不会付款。</string>
+    <string name="recharge_needed_top_up">充值</string>
+    <string name="recharge_needed_later">稍后</string>
     <string name="server_setup_no_service_id">没有可显示的服务 ID</string>
     <string name="server_setup_service_not_found">找不到 %1$s 的服务记录</string>
     <string name="server_setup_follow_restarting">正在切换到链上BASE，重启中…</string>

@@ -4,6 +4,7 @@ import com.fc.fc_ajdk.constants.FieldNames;
 import com.fc.fc_ajdk.constants.Values;
 import com.fc.fc_ajdk.data.apipData.Fcdsl;
 import com.fc.fc_ajdk.data.fcData.DockItem;
+import com.fc.fc_ajdk.fapi.FapiCode;
 import com.fc.fc_ajdk.fapi.client.FapiClient;
 import com.fc.fc_ajdk.fapi.message.FapiResponse;
 import com.fc.fc_ajdk.utils.ObjectUtils;
@@ -88,6 +89,15 @@ public class DockFetchScheduler {
     private final Set<String> priorityDockUrls = ConcurrentHashMap.newKeySet();
 
     private static final long SELF_DOCK_RETRY_MS = 10_000;
+
+    /**
+     * A DOCK that refused for want of balance (402) is reachable: the connection is kept and
+     * it is asked again only after this long, not every few seconds. The user was asked to
+     * top up ({@code RechargeNotifier}); a retry tap on the tile asks at once.
+     */
+    private static final long PAYMENT_BACKOFF_MS = 60_000;
+    /** Per DOCK URL: when a DOCK that refused for want of balance may be asked again. */
+    private final Map<String, Long> paymentBlockedUntil = new ConcurrentHashMap<>();
     private final java.util.concurrent.atomic.AtomicBoolean registeringSelfDock =
             new java.util.concurrent.atomic.AtomicBoolean();
     private volatile long lastSelfDockAttemptMs;
@@ -197,6 +207,11 @@ public class DockFetchScheduler {
     public void clearPriorityDock() {
         priorityDockUrls.clear();
         TimberLogger.d(TAG, "Priority docks cleared");
+    }
+
+    /** Ask a DOCK that refused for want of balance again at once, e.g. after a top-up. */
+    public void clearPaymentBlock(String dockUrl) {
+        if (dockUrl != null) paymentBlockedUntil.remove(dockUrl);
     }
 
     /**
@@ -356,6 +371,8 @@ public class DockFetchScheduler {
 
     private void fetchFromDock(String dockUrl, List<String> recipientIds) {
         if (recipientIds.isEmpty()) return;
+        Long blockedUntil = paymentBlockedUntil.get(dockUrl);
+        if (blockedUntil != null && System.currentTimeMillis() < blockedUntil) return;
         FapiClient client = registry.getClientForDock(dockUrl);
         if (client == null || registry.isFailed(dockUrl)) {
             // No client yet, or the connection died (e.g. during a long sleep).
@@ -410,6 +427,15 @@ public class DockFetchScheduler {
                 if (response == null || !response.isSuccess()) {
                     String errorMsg = response != null ? response.getMessage() : "null response";
                     TimberLogger.w(TAG, "dockFetch failed for %s: %s", dockUrl, errorMsg);
+                    if (response != null && response.getCode() != null
+                            && response.getCode() == FapiCode.PAYMENT_REQUIRED) {
+                        // Reachable, only unpaid: keep the connection, wait for the top-up.
+                        paymentBlockedUntil.put(dockUrl, System.currentTimeMillis() + PAYMENT_BACKOFF_MS);
+                        if (callback != null) callback.onFetchError(dockUrl, errorMsg);
+                        reached = false;
+                        fetchEnded(dockUrl, false, errorMsg);
+                        break;
+                    }
                     // Do NOT clear the cursor on transient errors — keep it so the
                     // next successful fetch resumes from where we left off rather
                     // than re-delivering up to 7 days of already-seen messages.
@@ -450,6 +476,7 @@ public class DockFetchScheduler {
                 saveRecipients();
             }
             if (reached) {
+                paymentBlockedUntil.remove(dockUrl);
                 fetchEnded(dockUrl, true, allItems.size() + " items for " + recipientIds.size() + " recipients");
             }
             if (reached && running && callback != null) {

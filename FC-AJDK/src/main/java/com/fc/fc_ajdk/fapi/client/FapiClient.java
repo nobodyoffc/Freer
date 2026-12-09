@@ -1236,6 +1236,14 @@ public class FapiClient implements ApiClient {
             lastCharged = response.getCharged();
         }
         
+        // The server refused for want of balance: the user is asked whatever the balance
+        // reads, and even when the refusal carries none.
+        boolean paymentRequired = response.getCode() != null
+                && response.getCode() == FapiCode.PAYMENT_REQUIRED;
+        if (paymentRequired && response.getBalance() == null) {
+            askInsteadOfPaying(lastBalance, true);
+        }
+
         if (response.getBalance() != null) {
             lastBalance = response.getBalance();
             lastBalanceSeq = response.getBalanceSeq();
@@ -1250,7 +1258,7 @@ public class FapiClient implements ApiClient {
             }
             
             // An app that reviews every payment is asked instead of paying.
-            if (askInsteadOfPaying(lastBalance, false)) return;
+            if (askInsteadOfPaying(lastBalance, paymentRequired)) return;
 
             // 检查是否需要自动充值（异步执行，不阻塞当前请求）
             // Guard against infinite recursion: request() -> updateBalance -> checkRecharge -> getServiceInfo -> entityByIds -> request() -> ...

@@ -3297,6 +3297,7 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
         }
         executor.execute(() -> {
             dockRegistry.resetRetryCooldown(dockUrl);
+            if (dockScheduler != null) dockScheduler.clearPaymentBlock(dockUrl);
             boolean up = dockRegistry.recoverDock(dockUrl) != null;
             if (up && dockScheduler != null) dockScheduler.fetchNow();
             if (done != null) done.accept(up);

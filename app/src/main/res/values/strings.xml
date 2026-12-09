@@ -3102,6 +3102,9 @@
     <string name="recharge_channel">Server balance</string>
     <string name="recharge_needed_title">%1$s: balance low</string>
     <string name="recharge_needed_text">Tap to top up. Nothing is paid until you confirm the TX.</string>
+    <string name="recharge_needed_dialog">The server refuses paid requests until it is topped up, so messages and chain data may stop coming in. Nothing is paid until you confirm the TX.</string>
+    <string name="recharge_needed_top_up">Top up</string>
+    <string name="recharge_needed_later">Later</string>
     <string name="server_setup_no_service_id">No service ID to show</string>
     <string name="server_setup_service_not_found">No service record found for %1$s</string>
     <string name="server_setup_follow_restarting">Switching to your on-chain BASE, restarting…</string>
