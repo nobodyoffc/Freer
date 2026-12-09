@@ -6,6 +6,7 @@ import com.fc.fc_ajdk.fudp.connection.ConnectionContext;
 import com.fc.fc_ajdk.fudp.connection.ConnectionState;
 import com.fc.fc_ajdk.fudp.connection.PeerConnection;
 import com.fc.fc_ajdk.fudp.handler.MessageHandler;
+import com.fc.fc_ajdk.fudp.handler.PeerErrorException;
 import com.fc.fc_ajdk.fudp.message.*;
 import com.fc.fc_ajdk.fudp.metrics.MeterListener;
 import com.fc.fc_ajdk.fudp.metrics.MeterRecord;
@@ -364,6 +365,11 @@ public class FudpNode implements Protocol.PacketListener {
 
         byte[] encoded = MessageCodec.encode(request);
         long streamId = stream.getStreamId();
+        // However the request ends without a response (timeout, cancel, send failure,
+        // the peer stopping it), stop delivering it and stop receiving its response.
+        future.whenComplete((r, e) -> {
+            if (e != null) onRequestGivenUp(conn, streamId, messageId, e);
+        });
         sendTracked(conn, stream, false, messageId, future,
                 () -> protocol.sendAndClose(stream, encoded, progress));
 
@@ -581,6 +587,10 @@ public class FudpNode implements Protocol.PacketListener {
                 new java.io.ByteArrayInputStream(envelopeBytes),
                 dataStream
         );
+        long streamId = stream.getStreamId();
+        future.whenComplete((r, e) -> {
+            if (e != null) onRequestGivenUp(conn, streamId, messageId, e);
+        });
         sendTracked(conn, stream, false, messageId, future,
                 () -> protocol.sendAndCloseFromInputStream(stream, combined, totalOnWire));
 
@@ -1030,6 +1040,7 @@ public class FudpNode implements Protocol.PacketListener {
                         long bufferedBytes = 0;
                         long assembleElapsedMs = 0;
                         boolean droppedMidway = false;
+                        boolean unwanted = false;
                         feed:
                         synchronized (assembler) {
                             long now = System.currentTimeMillis();
@@ -1059,6 +1070,18 @@ public class FudpNode implements Protocol.PacketListener {
                                 }
                                 if (inOrder) assembler.setLastInOrderMs(now);
                                 completeMessages = assembler.extractMessages();
+                                // Once its header is in, check that someone still waits for a
+                                // RESPONSE/ERROR still in progress: otherwise drop it now and ask
+                                // the peer to stop, instead of receiving it all for nobody.
+                                if (completeMessages.isEmpty() && !assembler.isWaiterChecked()
+                                        && assembler.getHeaderType() >= 0) {
+                                    assembler.setWaiterChecked(true);
+                                    int t = assembler.getHeaderType();
+                                    if ((t == MessageType.RESPONSE.getCode() || t == MessageType.ERROR.getCode())
+                                            && !messageHandler.hasPendingRequest(assembler.getHeaderMessageId())) {
+                                        unwanted = true;
+                                    }
+                                }
                             } catch (IllegalStateException e) {
                                 // Message larger than the assembler cap — it can never be
                                 // delivered. Drop it cleanly (the sender's request will
@@ -1111,6 +1134,12 @@ public class FudpNode implements Protocol.PacketListener {
                                             stream.getBufferedBytes(), stream.getBufferedChunkCount());
                                 }
                             }
+                        }
+
+                        if (unwanted) {
+                            dropStream(connection, connId, streamId, assembler, StopSendingFrame.ERROR_CANCELLED,
+                                    "Response nobody waits for (its request was given up)");
+                            continue;
                         }
 
                         if (droppedMidway) {
@@ -1375,7 +1404,6 @@ public class FudpNode implements Protocol.PacketListener {
                 TimberLogger.d(TAG, "[FudpNode] Routing RESPONSE from %s to messageHandler (messageId=%d, dataLen=%d)",
                         peerId, msgId, data.length);
             }
-
             // Route to message handler
             messageHandler.handleIncomingData(peerId, ctx.connectionId(), data);
 
@@ -1470,6 +1498,10 @@ public class FudpNode implements Protocol.PacketListener {
             if (!response) {
                 outgoing.remove(key, out);
                 messageHandler.cancelPendingRequest(messageId);
+                // Its first packets may already be queued for retransmission: the
+                // future's failure makes onRequestGivenUp abandon them, so the request
+                // is not delivered later, when nobody waits for its answer.
+                if (future != null) future.completeExceptionally(e);
             }
             throw e;
         } finally {
@@ -1538,8 +1570,46 @@ public class FudpNode implements Protocol.PacketListener {
         }
     }
 
+    /**
+     * A request ended without its response (timed out, cancelled, failed to send, or
+     * stopped by the peer). Stop retransmitting it: if it has not reached the peer yet,
+     * it must not arrive later, when nobody waits for its answer (field trace
+     * 2026-12-08: requests queued while the network was down were all delivered when
+     * it came back, and the server sent every answer over the same weak link). And
+     * drop its partly received response, asking the peer to stop sending it.
+     */
+    private void onRequestGivenUp(PeerConnection conn, long streamId, long messageId, Throwable cause) {
+        try {
+            messageHandler.cancelPendingRequest(messageId);
+            pendingRequestWatch.remove(messageId);
+            outgoing.remove(new OutKey(conn.getConnectionId(), streamId));
+            if (conn.markSendAbandoned(streamId)) {
+                int dropped = conn.abandonPacketsForStream(streamId);
+                if (dropped > 0) {
+                    TimberLogger.i(TAG, "[FudpNode] Request %d given up: dropped %d unacknowledged packet(s) of stream %d",
+                            messageId, dropped, streamId);
+                }
+            }
+            if (cause instanceof PeerErrorException) {
+                // The responder answered with an ERROR: it has stopped any response
+                // itself, so drop what is buffered without asking it to stop.
+                releaseIncomingResponse(conn.getConnectionId(), messageId);
+            } else {
+                releaseIncomingResponse(conn.getConnectionId(), messageId, StopSendingFrame.ERROR_CANCELLED,
+                        "Request " + messageId + " was given up");
+            }
+        } catch (RuntimeException e) {
+            TimberLogger.w(TAG, "[FudpNode] Cleanup of given-up request %d failed: %s", messageId, e.getMessage());
+        }
+    }
+
     /** Drop the partly received RESPONSE to request {@code messageId} on this connection, if any. */
     private void releaseIncomingResponse(long connId, long messageId) {
+        // The responder has stopped this response itself: no STOP_SENDING.
+        releaseIncomingResponse(connId, messageId, 0, "The responder reported an error for request " + messageId);
+    }
+
+    private void releaseIncomingResponse(long connId, long messageId, long stopError, String reason) {
         Map<Long, MessageFrameAssembler> connAssemblers = streamAssemblers.get(connId);
         if (connAssemblers == null) return;
         for (Map.Entry<Long, MessageFrameAssembler> e : connAssemblers.entrySet()) {
@@ -1550,9 +1620,8 @@ public class FudpNode implements Protocol.PacketListener {
                         && assembler.getHeaderMessageId() == messageId;
             }
             if (match) {
-                // The responder has stopped this response itself: no STOP_SENDING.
                 dropStream(protocol.getConnectionManager().getByConnectionId(connId), connId, e.getKey(),
-                        assembler, 0, "The responder reported an error for request " + messageId);
+                        assembler, stopError, reason);
             }
         }
     }

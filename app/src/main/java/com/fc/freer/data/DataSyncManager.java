@@ -540,10 +540,10 @@ public class DataSyncManager {
         for (FapiClient c : clients) {
             try {
                 reportTotal(c, did, progress);
+                // diskGet already checked the bytes against the DID (DiskRangeDownloader).
                 if (c.diskGet(did, outputFile, progress, partFile(did)) == null) continue;
-                if (outputFile.length() > maxBytes
-                        || !did.equalsIgnoreCase(Hex.toHex(Hash.sha256x2Bytes(outputFile)))) {
-                    TimberLogger.w(TAG, "downloadVerified: %s from %s is too large or other bytes", did, c.getServerUrl());
+                if (outputFile.length() > maxBytes) {
+                    TimberLogger.w(TAG, "downloadVerified: %s from %s is too large", did, c.getServerUrl());
                     outputFile.delete();
                     continue;
                 }

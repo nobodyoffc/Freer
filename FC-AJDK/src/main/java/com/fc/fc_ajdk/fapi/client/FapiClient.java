@@ -190,6 +190,11 @@ public class FapiClient implements ApiClient {
     
     private FapiResponse lastResponse;
     private Exception lastError;
+    /**
+     * The exception that ended this thread's last binary request, if any. Per thread,
+     * unlike {@code lastError}, which parallel requests on this client overwrite.
+     */
+    private static final ThreadLocal<Throwable> transportError = new ThreadLocal<>();
     private HomeServiceResolver homeServiceResolver;
     private Long lastBalance;
     private Long lastBalanceSeq;
@@ -285,7 +290,13 @@ public class FapiClient implements ApiClient {
             byte[] requestData = UnifiedCodec.encodeRequest(fapiRequest);
             CompletableFuture<ResponseMessage> future = fudpNode.request(servicePeerId, serviceSid, requestData);
             
-            ResponseMessage response = future.get(requestTimeoutSeconds, TimeUnit.SECONDS);
+            ResponseMessage response;
+            try {
+                response = future.get(requestTimeoutSeconds, TimeUnit.SECONDS);
+            } catch (TimeoutException e) {
+                future.cancel(false); // give the request up in FUDP too
+                throw e;
+            }
             
             // Parse response body (server always encodes FapiResponse via UnifiedCodec, even for errors)
             FapiResponse fapiResponse = null;
@@ -2836,6 +2847,19 @@ public class FapiClient implements ApiClient {
         return meta;
     }
 
+    /** Whether a failed request never left this device for lack of a network. */
+    private static boolean isNetworkDown(Throwable t) {
+        for (int depth = 0; t != null && depth < 8; t = t.getCause(), depth++) {
+            if (t instanceof java.net.PortUnreachableException) return false; // the server is down, not us
+            if (t instanceof java.net.SocketException
+                    || t instanceof java.nio.channels.UnresolvedAddressException
+                    || t instanceof java.net.UnknownHostException) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** One ranged disk.get, written to a temp file beside {@code partFile}. */
     private DiskRangeDownloader.Piece fetchDiskPiece(String did, long offset, long length,
             java.io.File partFile, java.util.function.LongConsumer progress) throws IOException {
@@ -2845,7 +2869,15 @@ public class FapiClient implements ApiClient {
         params.put("length", length);
         FapiRequest fapiRequest = FapiRequest.operation("disk.get", params);
         java.io.File pieceFile = java.io.File.createTempFile("piece_", ".tmp", partFile.getParentFile());
-        FapiResponse response = requestBinaryToFile(fapiRequest, requestTimeoutSeconds, pieceFile, progress);
+        transportError.remove();
+        FapiResponse response;
+        Throwable failure;
+        try {
+            response = requestBinaryToFile(fapiRequest, requestTimeoutSeconds, pieceFile, progress);
+        } finally {
+            failure = transportError.get();
+            transportError.remove();
+        }
         if (response == null) {
             deleteQuietly(pieceFile);
             return new DiskRangeDownloader.Piece(500, "No response from server", null, null, null);
@@ -2853,6 +2885,7 @@ public class FapiClient implements ApiClient {
         int code = response.getCode() != null ? response.getCode() : 0;
         if (code != 0) {
             deleteQuietly(pieceFile);
+            if (code == 500 && isNetworkDown(failure)) code = DiskRangeDownloader.NETWORK_DOWN;
             return new DiskRangeDownloader.Piece(code, response.getMessage(), null, null, response.getCharged());
         }
         DiskItem meta = ObjectUtils.objectToClass(response.getData(), DiskItem.class);
@@ -2936,6 +2969,7 @@ public class FapiClient implements ApiClient {
                 return err;
             }
             this.lastError = e;
+            transportError.set(e);
             FapiResponse err = buildErrorResponse(500, e.getMessage());
             this.lastResponse = err;
             return err;
@@ -3144,6 +3178,9 @@ public class FapiClient implements ApiClient {
                 return future.get(1, TimeUnit.SECONDS);
             } catch (TimeoutException e) {
                 if (System.currentTimeMillis() - lastActivityMs.get() >= idleMs) {
+                    // Give the request up in FUDP too: stop delivering it and stop
+                    // receiving its response (FudpNode.onRequestGivenUp).
+                    future.cancel(false);
                     throw e;
                 }
             }
