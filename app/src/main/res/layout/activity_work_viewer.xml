@@ -12,12 +12,11 @@
         android:layout_height="0dp"
         android:layout_weight="1">
 
-        <ImageView
+        <com.fc.freer.ui.ZoomImageView
             android:id="@+id/viewer_picture"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:contentDescription="@string/menu_image"
-            android:scaleType="fitCenter"
             android:visibility="gone" />
 
         <VideoView
@@ -90,9 +89,22 @@
                 android:text="@string/work_try_again"
                 android:visibility="gone" />
         </LinearLayout>
+
+        <!-- Full screen on and off, shown over a picture or a video; bottom right, under the thumb. -->
+        <ImageButton
+            android:id="@+id/viewer_fullscreen"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_gravity="bottom|end"
+            android:layout_margin="16dp"
+            android:background="@drawable/bg_viewer_overlay_button"
+            android:contentDescription="@string/viewer_full_screen"
+            android:src="@drawable/ic_fullscreen"
+            android:visibility="gone" />
     </FrameLayout>
 
     <LinearLayout
+        android:id="@+id/viewer_bar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_margin="8dp"

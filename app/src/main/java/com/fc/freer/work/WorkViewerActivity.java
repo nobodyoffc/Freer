@@ -9,13 +9,17 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.view.View;
-import android.widget.ImageView;
+import android.widget.ImageButton;
 import android.widget.MediaController;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.VideoView;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.content.FileProvider;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.fc.fc_ajdk.data.feipData.Work;
 import com.fc.fc_ajdk.utils.JsonUtils;
@@ -25,6 +29,7 @@ import com.fc.freer.data.DataSyncManager;
 import com.fc.freer.manager.TokenLogoManager;
 import com.fc.freer.manager.WorkManager;
 import com.fc.freer.ui.DownloadProgressDialog;
+import com.fc.freer.ui.ZoomImageView;
 import com.fc.freer.utils.ToastUtils;
 
 import java.io.File;
@@ -39,6 +44,8 @@ import java.util.Locale;
  * body, or a Text's or Video's cover. Opening it is the request to download: a card's
  * thumbnail and the detail page's open icons lead here, and nothing else fetches these bytes
  * unasked. The bytes are kept only when they hash to the did; the download shows its progress.
+ * A picture or a video can fill the whole screen (the corner button, or a tap on a picture);
+ * a picture can be pinched and dragged.
  */
 public class WorkViewerActivity extends BaseCryptoActivity {
     /** The work, as JSON. */
@@ -54,12 +61,25 @@ public class WorkViewerActivity extends BaseCryptoActivity {
     private String coverId;
     private File shown;
     private boolean loading;
+    private boolean fullScreen;
+    /** Leaves full screen before Back leaves the page. */
+    private final OnBackPressedCallback leaveFullScreen = new OnBackPressedCallback(false) {
+        @Override
+        public void handleOnBackPressed() {
+            setFullScreen(false);
+        }
+    };
 
     /** Opens {@code work}'s own content. */
     public static void open(Context context, WorkKind kind, Work work) {
-        context.startActivity(new Intent(context, WorkViewerActivity.class)
+        context.startActivity(intent(context, kind, work));
+    }
+
+    /** The intent that opens {@code work}'s own content. */
+    public static Intent intent(Context context, WorkKind kind, Work work) {
+        return new Intent(context, WorkViewerActivity.class)
                 .putExtra(WorkKind.EXTRA, kind.name())
-                .putExtra(EXTRA_WORK, JsonUtils.toJson(work)));
+                .putExtra(EXTRA_WORK, JsonUtils.toJson(work));
     }
 
     /** Opens the picture {@code work} names as its cover. */
@@ -113,6 +133,9 @@ public class WorkViewerActivity extends BaseCryptoActivity {
         findViewById(R.id.back_button).setOnClickListener(v -> finish());
         findViewById(R.id.viewer_retry).setOnClickListener(v -> load());
         findViewById(R.id.viewer_open_with).setOnClickListener(v -> openElsewhere());
+        findViewById(R.id.viewer_fullscreen).setOnClickListener(v -> setFullScreen(!fullScreen));
+        ((ZoomImageView) findViewById(R.id.viewer_picture)).setOnTapListener(() -> setFullScreen(!fullScreen));
+        getOnBackPressedDispatcher().addCallback(this, leaveFullScreen);
     }
 
     @Override
@@ -162,9 +185,10 @@ public class WorkViewerActivity extends BaseCryptoActivity {
             }
             ready();
             dark(true);
-            ImageView picture = findViewById(R.id.viewer_picture);
+            ZoomImageView picture = findViewById(R.id.viewer_picture);
             picture.setImageBitmap(bitmap);
             picture.setVisibility(View.VISIBLE);
+            findViewById(R.id.viewer_fullscreen).setVisibility(View.VISIBLE);
             if (coverId == null) {
                 shown = logos.pictureFile(work.getDid());
                 findViewById(R.id.viewer_open_with).setVisibility(shown != null ? View.VISIBLE : View.GONE);
@@ -176,6 +200,7 @@ public class WorkViewerActivity extends BaseCryptoActivity {
 
     private void loadBody(Progress progress) {
         Work requested = work;
+        fetchCover();
         new Thread(() -> {
             File file = WorkManager.fetch(this, kind, requested, progress);
             String inline = kind == WorkKind.TEXT && file != null ? inlineText(file, requested.getFormat()) : null;
@@ -204,6 +229,17 @@ public class WorkViewerActivity extends BaseCryptoActivity {
         }).start();
     }
 
+    /**
+     * Playing a Video (or reading a Text) fetches its cover too, so the list's card shows the
+     * cover from then on: the sign that the work is on this phone.
+     */
+    private void fetchCover() {
+        String cover = work.getCover();
+        if (cover == null || cover.equals(work.getId())) return;
+        int size = (int) (56 * getResources().getDisplayMetrics().density);
+        TokenLogoManager.getInstance(getApplicationContext()).loadCover(cover, size, true, bitmap -> { });
+    }
+
     private void play(File file) {
         dark(true);
         VideoView video = findViewById(R.id.viewer_video);
@@ -214,12 +250,46 @@ public class WorkViewerActivity extends BaseCryptoActivity {
         video.setOnPreparedListener(player -> controller.show(3000));
         video.setOnErrorListener((player, what, extra) -> {
             video.setVisibility(View.GONE);
+            setFullScreen(false);
+            findViewById(R.id.viewer_fullscreen).setVisibility(View.GONE);
             dark(false);
             showState(getString(R.string.video_cannot_play));
             return true;
         });
         video.setVisibility(View.VISIBLE);
+        // Above the player's controls, which run along the bottom.
+        View toggle = findViewById(R.id.viewer_fullscreen);
+        android.widget.FrameLayout.LayoutParams lp =
+                (android.widget.FrameLayout.LayoutParams) toggle.getLayoutParams();
+        lp.bottomMargin = (int) (80 * getResources().getDisplayMetrics().density);
+        toggle.setLayoutParams(lp);
+        toggle.setVisibility(View.VISIBLE);
         video.start();
+    }
+
+    /**
+     * Full screen: the toolbar, the button row and the system bars go away and the picture or
+     * video takes all of the screen; a swipe from an edge shows the system bars for a moment.
+     */
+    private void setFullScreen(boolean on) {
+        if (fullScreen == on) return;
+        fullScreen = on;
+        leaveFullScreen.setEnabled(on);
+        int bars = on ? View.GONE : View.VISIBLE;
+        View toolbar = findViewById(R.id.toolbar);
+        if (toolbar != null) toolbar.setVisibility(bars);
+        findViewById(R.id.viewer_bar).setVisibility(bars);
+        WindowInsetsControllerCompat insets =
+                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        if (on) {
+            insets.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            insets.hide(WindowInsetsCompat.Type.systemBars());
+        } else {
+            insets.show(WindowInsetsCompat.Type.systemBars());
+        }
+        ImageButton toggle = findViewById(R.id.viewer_fullscreen);
+        toggle.setImageResource(on ? R.drawable.ic_fullscreen_exit : R.drawable.ic_fullscreen);
+        toggle.setContentDescription(getString(on ? R.string.viewer_exit_full_screen : R.string.viewer_full_screen));
     }
 
     /** Pictures and videos on black; text and messages on the page's own colour. */

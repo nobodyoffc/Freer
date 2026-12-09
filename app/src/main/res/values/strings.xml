@@ -1718,6 +1718,8 @@
     <string name="work_field_cover">Cover image</string>
     <string name="work_try_again">Try again</string>
     <string name="work_open_with">Open with…</string>
+    <string name="viewer_full_screen">Full screen</string>
+    <string name="viewer_exit_full_screen">Exit full screen</string>
     <string name="work_open">Open</string>
     <string name="work_not_downloaded">Not on this phone yet. Tap the icon beside its DID to download and open it.</string>
     <string name="work_no_app">No app on this phone can open it.</string>

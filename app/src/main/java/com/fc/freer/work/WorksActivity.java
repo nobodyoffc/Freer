@@ -92,6 +92,7 @@ public class WorksActivity extends RecordListActivity<WorksActivity.Row> {
 
     private ActivityResultLauncher<Intent> publishLauncher;
     private ActivityResultLauncher<Intent> detailLauncher;
+    private ActivityResultLauncher<Intent> viewerLauncher;
 
     /** Opens the list of {@code kind}. */
     public static Intent intent(Context context, WorkKind kind) {
@@ -129,6 +130,9 @@ public class WorksActivity extends RecordListActivity<WorksActivity.Row> {
         });
         detailLauncher = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),
                 result -> reload());
+        // Back from the viewer: a played Video's cover may be on the phone now.
+        viewerLauncher = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),
+                result -> { if (adapter != null) adapter.notifyDataSetChanged(); });
         super.onCreate(savedInstanceState);
         if (isSessionRedirected()) return;
         if (fid == null) {
@@ -528,7 +532,7 @@ public class WorksActivity extends RecordListActivity<WorksActivity.Row> {
     /** Opens a published row's content on the viewer, downloading it if need be. */
     private void viewWork(Row row) {
         markRead(row);
-        WorkViewerActivity.open(this, kind, row.work);
+        viewerLauncher.launch(WorkViewerActivity.intent(this, kind, row.work));
     }
 
     private void markRead(Row row) {
