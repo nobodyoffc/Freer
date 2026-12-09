@@ -690,10 +690,12 @@ public class Protocol {
             if (totalLength >= 1024 * 1024 && now - lastProgressLogMs >= 5000) {
                 lastProgressLogMs = now;
                 var cc = conn.getCongestionControl();
-                TimberLogger.i(TAG, "[Protocol] Sending stream %d to %s: %d/%d bytes handed to network, cwnd=%d, inFlight=%d, ccState=%s, retrans=%d, spuriousLoss=%d, reorderThreshold=%d",
+                var rtt = conn.getRttEstimator();
+                TimberLogger.i(TAG, "[Protocol] Sending stream %d to %s: %d/%d bytes handed to network, cwnd=%d, inFlight=%d, ccState=%s, retrans=%d, spuriousLoss=%d, reorderThreshold=%d, srtt=%dms, minRtt=%dms, lossRate=%.3f, randomLosses=%d, congestionCuts=%d",
                         stream.getStreamId(), conn.getPeerId(), totalLength - remaining, totalLength,
                         cc.getCongestionWindow(), cc.getBytesInFlight(), cc.getState(),
-                        conn.getRetransmitCount(), conn.getAckedAfterSuspectedLost(), conn.getPacketReorderThreshold());
+                        conn.getRetransmitCount(), conn.getAckedAfterSuspectedLost(), conn.getPacketReorderThreshold(),
+                        rtt.getSmoothedRtt(), rtt.getMinRtt(), cc.getRecentLossRate(), cc.getRandomLosses(), cc.getCongestionCuts());
             }
         }
         stream.closeSend();
@@ -758,10 +760,12 @@ public class Protocol {
             if (totalLength >= 1024 * 1024 && now - lastProgressLogMs >= 5000) {
                 lastProgressLogMs = now;
                 var cc = conn.getCongestionControl();
-                TimberLogger.i(TAG, "[Protocol] Sending stream %d to %s: %d/%d bytes handed to network, cwnd=%d, inFlight=%d, ccState=%s, retrans=%d, spuriousLoss=%d, reorderThreshold=%d",
+                var rtt = conn.getRttEstimator();
+                TimberLogger.i(TAG, "[Protocol] Sending stream %d to %s: %d/%d bytes handed to network, cwnd=%d, inFlight=%d, ccState=%s, retrans=%d, spuriousLoss=%d, reorderThreshold=%d, srtt=%dms, minRtt=%dms, lossRate=%.3f, randomLosses=%d, congestionCuts=%d",
                         stream.getStreamId(), conn.getPeerId(), totalLength - remaining, totalLength,
                         cc.getCongestionWindow(), cc.getBytesInFlight(), cc.getState(),
-                        conn.getRetransmitCount(), conn.getAckedAfterSuspectedLost(), conn.getPacketReorderThreshold());
+                        conn.getRetransmitCount(), conn.getAckedAfterSuspectedLost(), conn.getPacketReorderThreshold(),
+                        rtt.getSmoothedRtt(), rtt.getMinRtt(), cc.getRecentLossRate(), cc.getRandomLosses(), cc.getCongestionCuts());
             }
         }
     }
