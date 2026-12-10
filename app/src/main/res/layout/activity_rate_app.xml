@@ -124,93 +124,6 @@
 
             </androidx.cardview.widget.CardView>
 
-            <!-- Cash Selection Section -->
-            <androidx.cardview.widget.CardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
-                app:cardCornerRadius="8dp"
-                app:cardElevation="2dp"
-                app:cardBackgroundColor="@color/background_light">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="12dp">
-
-                    <!-- Cash Section Header -->
-                    <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:layout_marginBottom="8dp">
-
-                        <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="@string/cash_for_rating"
-                            android:textColor="@color/field_name"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/higher_cd_more_weight"
-            android:textColor="@color/hint"
-                            android:textSize="11sp" />
-
-                    </LinearLayout>
-
-                    <!-- Cash Cards Container -->
-                    <LinearLayout
-                        android:id="@+id/cashCardsContainer"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:layout_marginBottom="8dp">
-
-                        <!-- Plus button for adding cash -->
-                        <ImageButton
-                            android:id="@+id/plusCashButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_gravity="end"
-                            android:src="@drawable/ic_plus"
-                            android:contentDescription="@string/select_cash"
-                            android:padding="8dp"
-                            android:background="@color/background_light"
-                            app:tint="@color/accent" />
-
-                    </LinearLayout>
-
-                    <!-- Total CD Display (Emphasized) -->
-                    <LinearLayout
-                        android:id="@+id/totalCdContainer"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="end"
-                        android:padding="12dp"
-                        android:visibility="gone">
-
-                        <TextView
-                            android:id="@+id/totalCdValue"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:textColor="@color/accent"
-                            android:textSize="18sp"
-                            android:textStyle="bold" />
-
-                    </LinearLayout>
-
-                </LinearLayout>
-
-            </androidx.cardview.widget.CardView>
-
             <!-- Rating Selection Section -->
             <androidx.cardview.widget.CardView
                 android:layout_width="match_parent"
@@ -411,6 +324,93 @@
                         android:background="@android:color/transparent"
                         android:textColor="@color/text"
                         android:textColorHint="@color/hint" />
+
+                </LinearLayout>
+
+            </androidx.cardview.widget.CardView>
+
+            <!-- Cash Selection Section -->
+            <androidx.cardview.widget.CardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                app:cardCornerRadius="8dp"
+                app:cardElevation="2dp"
+                app:cardBackgroundColor="@color/background_light">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                    <!-- Cash Section Header -->
+                    <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:layout_marginBottom="8dp">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/cash_for_rating"
+                            android:textColor="@color/field_name"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/higher_cd_more_weight"
+            android:textColor="@color/hint"
+                            android:textSize="11sp" />
+
+                    </LinearLayout>
+
+                    <!-- Cash Cards Container -->
+                    <LinearLayout
+                        android:id="@+id/cashCardsContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:layout_marginBottom="8dp">
+
+                        <!-- Plus button for adding cash -->
+                        <ImageButton
+                            android:id="@+id/plusCashButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="end"
+                            android:src="@drawable/ic_plus"
+                            android:contentDescription="@string/select_cash"
+                            android:padding="8dp"
+                            android:background="@color/background_light"
+                            app:tint="@color/accent" />
+
+                    </LinearLayout>
+
+                    <!-- Total CD Display (Emphasized) -->
+                    <LinearLayout
+                        android:id="@+id/totalCdContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="end"
+                        android:padding="12dp"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:id="@+id/totalCdValue"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/accent"
+                            android:textSize="18sp"
+                            android:textStyle="bold" />
+
+                    </LinearLayout>
 
                 </LinearLayout>
 

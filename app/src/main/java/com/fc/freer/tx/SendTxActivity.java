@@ -358,19 +358,17 @@ public class SendTxActivity extends BaseCryptoActivity {
         if (reselectInputsButton != null) {
             reselectInputsButton.setVisibility(isSent ? View.GONE : View.VISIBLE);
         }
-        if(isSent){
-            if (sendButton != null) {
-                sendButton.setImageResource(R.drawable.ic_tick);
-            }
-        } else{
-            if (sendButton != null) {
-                if (isBroadcastMode) {
-                    sendButton.setImageResource(R.drawable.ic_broadcast);
-
-                } else {
-                    sendButton.setImageResource(R.drawable.ic_send);
-                }
-            }
+        if (sendButton == null) return;
+        // With a prikey the button signs and broadcasts in one tap, so it reads Send, not Sign.
+        if (isSent) {
+            sendButton.setImageResource(R.drawable.ic_tick);
+            sendButton.setContentDescription(getString(R.string.done));
+        } else if (isBroadcastMode) {
+            sendButton.setImageResource(R.drawable.ic_broadcast);
+            sendButton.setContentDescription(getString(R.string.broadcast));
+        } else {
+            sendButton.setImageResource(R.drawable.ic_send);
+            sendButton.setContentDescription(getString(R.string.send));
         }
     }
 

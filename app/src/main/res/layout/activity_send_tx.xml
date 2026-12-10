@@ -74,7 +74,7 @@
             android:id="@+id/signButton"
             style="@style/ImageButtonStyle"
             android:src="@drawable/ic_send"
-            android:contentDescription="@string/sign" />
+            android:contentDescription="@string/send" />
 
         <ImageButton
             android:id="@+id/back_button"
