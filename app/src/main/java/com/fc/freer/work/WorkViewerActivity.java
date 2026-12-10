@@ -3,6 +3,7 @@ package com.fc.freer.work;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
+import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -10,6 +11,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.view.View;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.MediaController;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -40,8 +42,8 @@ import java.nio.file.Files;
 import java.util.Locale;
 
 /**
- * One work's content on a page of its own: an Image's picture, a Video (playing), a Text's
- * body, or a Text's or Video's cover. Opening it is the request to download: a card's
+ * One work's content on a page of its own: an Image's picture, a Video or a Sound (playing,
+ * a Sound over its cover), a Text's body, or a Text's, Sound's or Video's cover. Opening it is the request to download: a card's
  * thumbnail and the detail page's open icons lead here, and nothing else fetches these bytes
  * unasked. The bytes are kept only when they hash to the did; the download shows its progress.
  * A picture or a video can fill the whole screen (the corner button, or a tap on a picture);
@@ -62,6 +64,9 @@ public class WorkViewerActivity extends BaseCryptoActivity {
     private File shown;
     private boolean loading;
     private boolean fullScreen;
+    /** A Sound's player and its controls; null for every other kind. */
+    private MediaPlayer soundPlayer;
+    private MediaController soundControls;
     /** Leaves full screen before Back leaves the page. */
     private final OnBackPressedCallback leaveFullScreen = new OnBackPressedCallback(false) {
         @Override
@@ -148,6 +153,17 @@ public class WorkViewerActivity extends BaseCryptoActivity {
         super.onPause();
         VideoView video = findViewById(R.id.viewer_video);
         if (video != null && video.isPlaying()) video.pause();
+        if (soundPlayer != null && soundPlayer.isPlaying()) soundPlayer.pause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (soundControls != null) soundControls.hide();
+        if (soundPlayer != null) {
+            soundPlayer.release();
+            soundPlayer = null;
+        }
+        super.onDestroy();
     }
 
     private boolean showsPicture() {
@@ -222,6 +238,8 @@ public class WorkViewerActivity extends BaseCryptoActivity {
                     } else {
                         showState(getString(R.string.text_open_elsewhere));
                     }
+                } else if (kind == WorkKind.SOUND) {
+                    playSound(file);
                 } else {
                     play(file);
                 }
@@ -265,6 +283,69 @@ public class WorkViewerActivity extends BaseCryptoActivity {
         toggle.setLayoutParams(lp);
         toggle.setVisibility(View.VISIBLE);
         video.start();
+    }
+
+    /**
+     * A Sound plays over its cover (or a note, when it has none), with the player's controls
+     * held up until the page closes; a tap on the picture brings them back after Back hid them.
+     */
+    private void playSound(File file) {
+        dark(true);
+        ImageView art = findViewById(R.id.viewer_sound_art);
+        art.setVisibility(View.VISIBLE);
+        art.setOnClickListener(v -> {
+            if (soundControls != null) soundControls.show(0);
+        });
+        String cover = work.getCover();
+        if (validDid(cover) && !cover.equals(work.getId())) {
+            int size = Math.max(getResources().getDisplayMetrics().widthPixels,
+                    getResources().getDisplayMetrics().heightPixels);
+            TokenLogoManager.getInstance(this).loadCover(cover, size, true, bitmap -> {
+                if (bitmap == null || isFinishing() || isDestroyed()) return;
+                art.setPadding(0, 0, 0, 0);
+                art.setImageBitmap(bitmap);
+            });
+        }
+
+        MediaPlayer player = new MediaPlayer();
+        soundPlayer = player;
+        MediaController controls = new MediaController(this);
+        soundControls = controls;
+        controls.setAnchorView(findViewById(R.id.viewer_stage));
+        controls.setMediaPlayer(new MediaController.MediaPlayerControl() {
+            @Override public void start() { if (soundPlayer != null) soundPlayer.start(); }
+            @Override public void pause() { if (soundPlayer != null) soundPlayer.pause(); }
+            @Override public int getDuration() { return soundPlayer != null ? soundPlayer.getDuration() : 0; }
+            @Override public int getCurrentPosition() { return soundPlayer != null ? soundPlayer.getCurrentPosition() : 0; }
+            @Override public void seekTo(int pos) { if (soundPlayer != null) soundPlayer.seekTo(pos); }
+            @Override public boolean isPlaying() { return soundPlayer != null && soundPlayer.isPlaying(); }
+            @Override public int getBufferPercentage() { return 100; }
+            @Override public boolean canPause() { return true; }
+            @Override public boolean canSeekBackward() { return true; }
+            @Override public boolean canSeekForward() { return true; }
+            @Override public int getAudioSessionId() { return soundPlayer != null ? soundPlayer.getAudioSessionId() : 0; }
+        });
+        player.setOnPreparedListener(mp -> {
+            if (isFinishing() || isDestroyed()) return;
+            mp.start();
+            controls.show(0);
+        });
+        player.setOnCompletionListener(mp -> controls.show(0));
+        player.setOnErrorListener((mp, what, extra) -> {
+            controls.hide();
+            art.setVisibility(View.GONE);
+            dark(false);
+            showState(getString(R.string.sound_cannot_play));
+            return true;
+        });
+        try {
+            player.setDataSource(file.getAbsolutePath());
+            player.prepareAsync();
+        } catch (Exception e) {
+            art.setVisibility(View.GONE);
+            dark(false);
+            showState(getString(R.string.sound_cannot_play));
+        }
     }
 
     /**
@@ -331,7 +412,8 @@ public class WorkViewerActivity extends BaseCryptoActivity {
             Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", shown);
             String type = work.getFormat();
             if (type == null || type.isEmpty()) {
-                type = kind == WorkKind.VIDEO ? "video/*" : kind == WorkKind.IMAGE ? "image/*" : "text/plain";
+                type = kind == WorkKind.VIDEO ? "video/*" : kind == WorkKind.SOUND ? "audio/*"
+                        : kind == WorkKind.IMAGE ? "image/*" : "text/plain";
             }
             Intent intent = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, type)
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);

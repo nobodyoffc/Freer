@@ -12,11 +12,12 @@ import com.fc.freer.work.WorkKind;
 
 /**
  * What a favorite can be: a published work or a Construct record. The wire names are the ones in
- * FAVORITES_SPEC.md, shared with Freer Mac and iOS (which also have {@code sound}).
+ * FAVORITES_SPEC.md, shared with Freer Mac and iOS.
  */
 public enum FavoriteKind {
     TEXT("text", IndicesNames.TEXT, Work.class, R.drawable.ic_article, R.string.texts_title),
     IMAGE("image", IndicesNames.IMAGE, Work.class, R.drawable.ic_photo, R.string.images_title),
+    SOUND("sound", IndicesNames.SOUND, Work.class, R.drawable.ic_sound, R.string.sounds_title),
     VIDEO("video", IndicesNames.VIDEO, Work.class, R.drawable.ic_movie, R.string.videos_title),
     APP("app", IndicesNames.APP, App.class, R.drawable.ic_app, R.string.favorites_title_app),
     SERVICE("service", IndicesNames.SERVICE, Service.class, R.drawable.ic_service, R.string.favorites_title_service),
@@ -49,6 +50,7 @@ public enum FavoriteKind {
     public static FavoriteKind of(WorkKind kind) {
         switch (kind) {
             case IMAGE: return IMAGE;
+            case SOUND: return SOUND;
             case VIDEO: return VIDEO;
             case TEXT:
             default: return TEXT;

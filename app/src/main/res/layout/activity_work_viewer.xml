@@ -26,6 +26,17 @@
             android:layout_gravity="center"
             android:visibility="gone" />
 
+        <!-- A Sound's cover while it plays; a note when it has none. -->
+        <ImageView
+            android:id="@+id/viewer_sound_art"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/menu_sound"
+            android:padding="96dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_sound"
+            android:visibility="gone" />
+
         <ScrollView
             android:id="@+id/viewer_text_scroll"
             android:layout_width="match_parent"

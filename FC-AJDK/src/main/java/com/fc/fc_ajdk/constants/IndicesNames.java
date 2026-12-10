@@ -52,6 +52,7 @@ public class IndicesNames {
     public static final String TOKEN = "token";
     public static final String IMAGE = "image";
     public static final String TEXT = "text";
+    public static final String SOUND = "sound";
     public static final String VIDEO = "video";
     public static final String TOKEN_HOLDER = "token_holder";
 

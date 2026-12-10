@@ -154,7 +154,8 @@ public class PublishWorkActivity extends BaseCryptoActivity {
         fileNote.setText(kind.fileNote);
         ((com.google.android.material.textfield.TextInputLayout) findViewById(R.id.publish_work_format_layout))
                 .setHint(kind == WorkKind.TEXT ? R.string.text_format_hint
-                        : kind == WorkKind.VIDEO ? R.string.video_format_hint : R.string.image_format_hint);
+                        : kind == WorkKind.VIDEO ? R.string.video_format_hint
+                        : kind == WorkKind.SOUND ? R.string.sound_format_hint : R.string.image_format_hint);
     }
 
     @Override
@@ -263,7 +264,8 @@ public class PublishWorkActivity extends BaseCryptoActivity {
             bodyInput.setEnabled(false);
             return;
         }
-        Bitmap bitmap = kind == WorkKind.IMAGE ? decodePicture(uri, 1080) : videoFrame(uri);
+        Bitmap bitmap = kind == WorkKind.IMAGE ? decodePicture(uri, 1080)
+                : kind == WorkKind.SOUND ? albumArt(uri) : videoFrame(uri);
         if (bitmap != null) {
             preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
             preview.setImageBitmap(bitmap);
@@ -351,6 +353,24 @@ public class PublishWorkActivity extends BaseCryptoActivity {
         try {
             retriever.setDataSource(this, uri);
             return retriever.getFrameAtTime();
+        } catch (Exception e) {
+            return null;
+        } finally {
+            try {
+                retriever.release();
+            } catch (Exception ignored) {
+                // Nothing to free.
+            }
+        }
+    }
+
+    /** The picture an audio file carries (an album cover), or null. */
+    private Bitmap albumArt(Uri uri) {
+        MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+        try {
+            retriever.setDataSource(this, uri);
+            byte[] art = retriever.getEmbeddedPicture();
+            return art == null ? null : android.graphics.BitmapFactory.decodeByteArray(art, 0, art.length);
         } catch (Exception e) {
             return null;
         } finally {

@@ -115,9 +115,9 @@ public class WorkDetailActivity extends BaseCryptoActivity {
                 .show());
         findViewById(R.id.work_recover_button).setOnClickListener(v -> setDeleted(false));
         ImageButton open = findViewById(R.id.work_open_button);
-        open.setImageResource(kind == WorkKind.VIDEO ? R.drawable.ic_play
+        open.setImageResource(kind.plays() ? R.drawable.ic_play
                 : kind == WorkKind.TEXT ? R.drawable.ic_article : R.drawable.ic_visibility);
-        open.setContentDescription(getString(kind == WorkKind.VIDEO ? R.string.record_play
+        open.setContentDescription(getString(kind.plays() ? R.string.record_play
                 : kind == WorkKind.TEXT ? R.string.work_read : R.string.work_view));
         open.setOnClickListener(v -> WorkViewerActivity.open(this, kind, work));
         findViewById(R.id.work_favorite_button).setOnClickListener(v -> toggleFavorite());
@@ -227,7 +227,7 @@ public class WorkDetailActivity extends BaseCryptoActivity {
         field(fields, R.string.image_field_format, work.getFormat(), false);
         field(fields, R.string.image_field_lang, work.getLang(), false);
         field(fields, R.string.image_field_did, work.getDid(), true,
-                hasDid() ? (kind == WorkKind.VIDEO ? R.drawable.ic_play : R.drawable.ic_visibility) : 0,
+                hasDid() ? (kind.plays() ? R.drawable.ic_play : R.drawable.ic_visibility) : 0,
                 () -> WorkViewerActivity.open(this, kind, work));
         if (kind.hasCover()) {
             field(fields, R.string.work_field_cover, work.getCover(), true,

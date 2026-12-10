@@ -217,6 +217,7 @@ public class HomeActivity extends AppCompatActivity {
             setIconForMenuItem(R.id.menu_text, R.drawable.ic_article);
             setIconForMenuItem(R.id.menu_image, R.drawable.ic_photo);
             setIconForMenuItem(R.id.menu_video, R.drawable.ic_movie);
+            setIconForMenuItem(R.id.menu_sound, R.drawable.ic_sound);
         } catch (Exception ex) {
             TimberLogger.e(TAG, "Error setting menu icons: " + ex.getMessage(), ex);
         }
@@ -546,17 +547,6 @@ public class HomeActivity extends AppCompatActivity {
                 TimberLogger.e(TAG, "menu_tx view not found");
             }
 
-            // TOTP
-            View totpView = findViewById(R.id.menu_totp);
-            if (totpView != null) {
-                totpView.setOnClickListener(v -> {
-                    Intent intent = new Intent(HomeActivity.this, com.fc.freer.tools.TotpActivity.class);
-                    startActivity(intent);
-                });
-            } else {
-                TimberLogger.e(TAG, "menu_totp view not found");
-            }
-
             // Proof
             View proofView = findViewById(R.id.menu_proof);
             if (proofView != null) {
@@ -568,10 +558,12 @@ public class HomeActivity extends AppCompatActivity {
                 TimberLogger.e(TAG, "menu_proof view not found");
             }
 
-            // Text (FEIP21), Image (FEIP24) and Video (FEIP25): the second row, as on Mac and iOS.
+            // Text (FEIP21), Image (FEIP24) and Video (FEIP25) in a row, and Sound (FEIP23) under
+            // Text where TOTP was (TOTP is in the Tools menu).
             bindWorkTile(R.id.menu_text, com.fc.freer.work.WorkKind.TEXT);
             bindWorkTile(R.id.menu_image, com.fc.freer.work.WorkKind.IMAGE);
             bindWorkTile(R.id.menu_video, com.fc.freer.work.WorkKind.VIDEO);
+            bindWorkTile(R.id.menu_sound, com.fc.freer.work.WorkKind.SOUND);
 
             // Data (Disk) — disabled until home.DISK is configured.
             dataView = findViewById(R.id.menu_disk);

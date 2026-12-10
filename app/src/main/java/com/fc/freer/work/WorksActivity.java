@@ -493,11 +493,11 @@ public class WorksActivity extends RecordListActivity<WorksActivity.Row> {
             TokenLogoManager.getInstance(this).loadCover(work.getCover(), sizePx, download, show);
         }
 
-        // A published work's thumbnail opens its content on the viewer (a Video plays, with
-        // a ▶ to say so; a Text has a document badge); the rest of the row opens its detail page.
+        // A published work's thumbnail opens its content on the viewer (a Video or Sound plays,
+        // with a ▶ to say so; a Text has a document badge); the rest of the row opens its detail page.
         if (row.draft == null && !pick && !selecting && WorkViewerActivity.validDid(work.getDid())) {
             thumb.setOnClickListener(x -> viewWork(row));
-            if (kind == WorkKind.VIDEO) {
+            if (kind.plays()) {
                 v.play.setVisibility(View.VISIBLE);
                 v.play.setOnClickListener(x -> viewWork(row));
             } else if (kind == WorkKind.TEXT) {

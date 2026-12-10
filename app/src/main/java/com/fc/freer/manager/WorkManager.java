@@ -45,7 +45,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongConsumer;
 
 /**
- * Published works — FEIP21 Text, FEIP24 Image and FEIP25 Video: the lists (mine, everyone's,
+ * Published works — FEIP21 Text, FEIP24 Image, FEIP23 Sound and FEIP25 Video: the lists (mine, everyone's,
  * my deleted ones), the upload of a file to DISK, the fetch of one back, and the carves. The
  * chain holds only the record; the bytes go to DISK and the record names them by {@code did}
  * (sha256x2), so any reader can check what it fetched.
