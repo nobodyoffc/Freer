@@ -120,6 +120,8 @@ public abstract class RecordListActivity<T> extends BaseCryptoActivity {
         public final ImageButton status;
         public final ImageButton edit;
         public final ImageButton rate;
+        /** Opens a record's remarks (a published work's); hidden unless a row shows it. */
+        public final ImageButton remark;
         public final ImageButton favorite;
         public final ImageView drag;
 
@@ -136,6 +138,7 @@ public abstract class RecordListActivity<T> extends BaseCryptoActivity {
             status = root.findViewById(R.id.record_action_status);
             edit = root.findViewById(R.id.record_action_edit);
             rate = root.findViewById(R.id.record_action_rate);
+            remark = root.findViewById(R.id.record_action_remark);
             favorite = root.findViewById(R.id.record_favorite);
             drag = root.findViewById(R.id.record_drag);
         }
@@ -684,6 +687,7 @@ public abstract class RecordListActivity<T> extends BaseCryptoActivity {
             views.status.setVisibility(View.GONE);
             views.edit.setVisibility(View.GONE);
             views.rate.setVisibility(View.GONE);
+            views.remark.setVisibility(View.GONE);
             views.favorite.setVisibility(View.GONE);
             views.drag.setVisibility(View.GONE);
             views.title.setTypeface(null, Typeface.BOLD);

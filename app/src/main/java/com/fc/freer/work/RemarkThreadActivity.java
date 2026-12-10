@@ -24,9 +24,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The whole thread of remarks under one target (a work): the remarks on it, the replies to
- * those, and so on, read in one search on the remarks' {@code rootId} and nested by their
- * {@code onId}. Replies indent up to {@link RemarkRows#MAX_INDENT} levels; deeper ones stay at
+ * A work's remarks, on their own page — reached from the work's card and its detail page.
+ * The whole thread: the remarks on the work, the replies to those, and so on, read in one
+ * search on the remarks' {@code rootId} and nested by their {@code onId}. Replies indent up to {@link RemarkRows#MAX_INDENT} levels; deeper ones stay at
  * that level and name the remark they answer.
  */
 public class RemarkThreadActivity extends BaseCryptoActivity {

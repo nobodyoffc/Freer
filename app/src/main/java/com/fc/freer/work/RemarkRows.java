@@ -35,7 +35,6 @@ import java.util.Locale;
 /**
  * One remark as a row — title, summary, publisher and time, rating — with what can be done to
  * it: read its longer text, reply, rate (anyone but its publisher), delete (its publisher).
- * Shared by a work's detail page and its thread page.
  */
 final class RemarkRows {
     interface Actions {

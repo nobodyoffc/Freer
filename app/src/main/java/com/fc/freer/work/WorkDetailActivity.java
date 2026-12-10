@@ -48,7 +48,6 @@ public class WorkDetailActivity extends BaseCryptoActivity {
     private boolean changed;
 
     private ActivityResultLauncher<Intent> updateLauncher;
-    private WorkRemarks remarks;
 
     @Override
     protected int getLayoutId() {
@@ -82,17 +81,14 @@ public class WorkDetailActivity extends BaseCryptoActivity {
         }
         fid = FidManager.getInstance().getLiveFid();
         render();
-        if (work.getId() != null) {
-            remarks = new WorkRemarks(this, work.getId(), work.getTitle(), fid);
-            remarks.load(true);
-        }
+        showRemarksButton();
     }
 
     @Override
     protected void onRestart() {
         super.onRestart();
-        // Back from rating a remark: its mean moves only when the chain re-indexes, so re-read.
-        if (remarks != null) remarks.load(true);
+        // Back from the remarks page: its count may have moved.
+        if (work != null && !isSessionRedirected()) showRemarksButton();
     }
 
     @Override
@@ -181,6 +177,26 @@ public class WorkDetailActivity extends BaseCryptoActivity {
                 setFavoriteIcon(button, !on);
                 ToastUtils.makeText(this, on ? R.string.favorites_removed : R.string.favorites_added);
                 markChanged();
+            });
+        }).start();
+    }
+
+    /** The way to the work's remarks, with how many live ones it has once the chain says. */
+    private void showRemarksButton() {
+        com.google.android.material.button.MaterialButton button = findViewById(R.id.work_remarks_button);
+        if (work.getId() == null) {
+            button.setVisibility(View.GONE);
+            return;
+        }
+        button.setVisibility(View.VISIBLE);
+        button.setOnClickListener(v -> RemarkThreadActivity.open(this, work.getId(), work.getTitle(), null));
+        String id = work.getId();
+        new Thread(() -> {
+            Long count = WorkManager.remarkThreadCount(id);
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                button.setText(count == null || count <= 0 ? getString(R.string.remarks_title)
+                        : getString(R.string.remarks_title_count, count.intValue()));
             });
         }).start();
     }

@@ -226,50 +226,6 @@ public final class WorkManager {
 
     /** Java's index for FEIP22 records. */
     public static final String REMARK_INDEX = "remark";
-    /** How many remarks a thread reads at once. */
-    public static final int REMARK_PAGE = 50;
-
-    /**
-     * The query for the live remarks anchored to {@code targetId}, oldest first, as a thread
-     * reads. A remark's {@code onId} holds the target's <i>record id</i> (its publish txid) —
-     * Mac and iOS fill it the same way — so a remark follows the work through its editions.
-     */
-    static Fcdsl remarksFcdsl(String targetId, com.fc.fc_ajdk.data.feipData.Remark after, int size) {
-        Fcdsl fcdsl = new Fcdsl();
-        fcdsl.addSize(size);
-        fcdsl.addNewQuery().addNewTerms().addNewFields(FieldNames.ON_ID).addNewValues(targetId);
-        fcdsl.addNewExcept().addNewTerms().addNewFields(FieldNames.DELETED).addNewValues(Values.TRUE);
-        fcdsl.addSort(FieldNames.LAST_HEIGHT, Values.ASC).addSort(FieldNames.ID, Values.ASC);
-        if (after != null && after.getLastHeight() != null && after.getId() != null) {
-            fcdsl.addAfter(Arrays.asList(String.valueOf(after.getLastHeight()), after.getId()));
-        }
-        return fcdsl;
-    }
-
-    /** One page of the remarks on {@code targetId}; null when the chain could not be read. Blocking. */
-    public static List<com.fc.fc_ajdk.data.feipData.Remark> remarksOn(
-            String targetId, com.fc.fc_ajdk.data.feipData.Remark after, int size) {
-        FapiClient client = fapiClient();
-        if (client == null || targetId == null) return null;
-        try {
-            List<com.fc.fc_ajdk.data.feipData.Remark> rows = client.entitySearch(REMARK_INDEX,
-                    remarksFcdsl(targetId, after, size), com.fc.fc_ajdk.data.feipData.Remark.class);
-            if (rows == null) {
-                // No hits is an answer; a client that has never answered is a failure.
-                return client.getCachedBestHeight() == null ? null : new ArrayList<>();
-            }
-            // A lax server must not put another record's remark, or a deleted one, here.
-            List<com.fc.fc_ajdk.data.feipData.Remark> kept = new ArrayList<>();
-            for (com.fc.fc_ajdk.data.feipData.Remark row : rows) {
-                if (targetId.equals(row.getOnId()) && !Boolean.TRUE.equals(row.isDeleted())) kept.add(row);
-            }
-            return kept;
-        } catch (Exception e) {
-            TimberLogger.w(TAG, "remarksOn %s: %s", targetId, e.getMessage());
-            return null;
-        }
-    }
-
     /** How many remarks a whole thread reads at once. */
     public static final int REMARK_THREAD_PAGE = 100;
 

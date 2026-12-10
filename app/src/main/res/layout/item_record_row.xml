@@ -125,6 +125,12 @@
                 android:src="@drawable/ic_good" />
 
             <ImageButton
+                android:id="@+id/record_action_remark"
+                style="@style/RecordRowIcon"
+                android:contentDescription="@string/remarks_title"
+                android:src="@drawable/ic_remark" />
+
+            <ImageButton
                 android:id="@+id/record_action_download"
                 style="@style/RecordRowIcon"
                 android:contentDescription="@string/download"

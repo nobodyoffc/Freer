@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A remark being written: on a work's detail page, and on its thread page where it may be a reply. -->
+<!-- A remark being written on the remarks page: on the work, or a reply to a remark. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/remark_composer"

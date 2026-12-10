@@ -1745,7 +1745,6 @@
     <string name="remark_reply_to">回复：%1$s</string>
     <string name="remark_reply_marker">↪ %1$s</string>
     <string name="remark_deleted_placeholder">（评论已删除）</string>
-    <string name="remarks_thread_all">全部评论与回复（%1$d）</string>
     <string name="circulating">流通量</string>
     <string name="capacity">容量</string>
     <string name="decimal">小数位</string>

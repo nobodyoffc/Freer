@@ -508,6 +508,23 @@ public class WorksActivity extends RecordListActivity<WorksActivity.Row> {
             }
         }
 
+        // Rate and Remarks straight from the card, for a work on chain. Rule 13 of FEIP21/24/25:
+        // the publisher's own rating is ignored, so it is not offered on their own work.
+        boolean onChain = !pick && !selecting && row.draft == null && work.getId() != null
+                && !(row.favorite != null && row.favorite.isMissing());
+        if (onChain && fid != null && !WorkManager.isOwner(work, fid) && !Boolean.TRUE.equals(work.getDeleted())) {
+            v.rate.setVisibility(View.VISIBLE);
+            v.rate.setImageResource(R.drawable.ic_good);
+            v.rate.setContentDescription(getString(R.string.work_rate));
+            v.rate.setOnClickListener(x -> startActivity(new Intent(this, com.fc.freer.home.RateActivity.class)
+                    .putExtra(com.fc.freer.home.RateActivity.EXTRA_WORK_JSON, JsonUtils.toJson(work))
+                    .putExtra(WorkKind.EXTRA, kind.name())));
+        }
+        if (onChain) {
+            v.remark.setVisibility(View.VISIBLE);
+            v.remark.setOnClickListener(x -> RemarkThreadActivity.open(this, work.getId(), work.getTitle(), null));
+        }
+
         // A bookmark on every published row but the Favorites tab's own, which has the drag
         // handle there instead.
         boolean bookmark = !pick && !selecting && row.draft == null && row.favorite == null;

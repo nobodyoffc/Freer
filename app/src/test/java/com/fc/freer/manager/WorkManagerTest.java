@@ -225,16 +225,6 @@ public class WorkManagerTest {
     }
 
     @Test
-    public void aThreadReadsLiveRemarksOnTheTargetOldestFirst() {
-        JsonObject q = parse(com.fc.fc_ajdk.utils.JsonUtils.toJson(WorkManager.remarksFcdsl(ID, null, 50)));
-        JsonObject terms = q.getAsJsonObject("query").getAsJsonObject("terms");
-        assertEquals("onId", terms.getAsJsonArray("fields").get(0).getAsString());
-        assertEquals(ID, terms.getAsJsonArray("values").get(0).getAsString());
-        assertTrue(q.has("except"));
-        assertEquals("asc", q.getAsJsonArray("sort").get(0).getAsJsonObject().get("order").getAsString());
-    }
-
-    @Test
     public void aWholeThreadReadsByRootIdInCarveOrderDeletedIncluded() {
         JsonObject q = parse(com.fc.fc_ajdk.utils.JsonUtils.toJson(WorkManager.remarkThreadFcdsl(ID, null, 100)));
         JsonObject terms = q.getAsJsonObject("query").getAsJsonObject("terms");
