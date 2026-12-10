@@ -9,7 +9,6 @@ import android.text.TextUtils;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
@@ -76,8 +75,7 @@ public class CreateContactActivity extends BaseCryptoActivity {
     private LinearLayout inputContainer;
     private TextInputEditText titlesInput;
     private TextInputEditText memoInput;
-    private CheckBox seeStatementCheckBox;
-    private CheckBox seeWritingsCheckBox;
+    private FollowControls followControls;
 
     // Action Buttons
     private ImageButton clearButton;
@@ -169,17 +167,12 @@ public class CreateContactActivity extends BaseCryptoActivity {
         memoInput = memoView.findViewById(R.id.textInput);
         memoInput.setHint(getString(R.string.input_the_memo) + " (optional)");
 
-        seeStatementCheckBox = findViewById(R.id.seeStatementCheckBox);
-        seeWritingsCheckBox = findViewById(R.id.seeWritingsCheckBox);
+        followControls = new FollowControls(findViewById(R.id.followControls));
 
         // Action Buttons
         clearButton = findViewById(R.id.clearButton);
         saveButton = findViewById(R.id.saveButton);
         carveButton = findViewById(R.id.carveButton);
-
-        // Set default checkbox values
-        seeStatementCheckBox.setChecked(true);
-        seeWritingsCheckBox.setChecked(true);
 
         // Initialize FID search KeyCardContainer with single choice and clickToReturn enabled
         List<com.fc.freer.ui.MenuItem> menuItems = new ArrayList<>();
@@ -564,8 +557,7 @@ public class CreateContactActivity extends BaseCryptoActivity {
         fidSearchEditText.setText("");
         titlesInput.setText("");
         memoInput.setText("");
-        seeStatementCheckBox.setChecked(true);
-        seeWritingsCheckBox.setChecked(true);
+        followControls.reset();
 
         // Clear FID selection
         selectedFid = null;
@@ -593,8 +585,6 @@ public class CreateContactActivity extends BaseCryptoActivity {
 
         String titlesText = titlesInput.getText() != null ? titlesInput.getText().toString().trim() : "";
         String memo = memoInput.getText() != null ? memoInput.getText().toString().trim() : "";
-        boolean seeStatement = seeStatementCheckBox.isChecked();
-        boolean seeWritings = seeWritingsCheckBox.isChecked();
 
         // Parse titles by comma
         List<String> titlesList = new ArrayList<>();
@@ -614,8 +604,7 @@ public class CreateContactActivity extends BaseCryptoActivity {
         contact.setFid(selectedFid);
         if (!titlesList.isEmpty()) contact.setTitles(titlesList);
         if (!memo.isEmpty()) contact.setMemo(memo);
-        contact.setSeeStatement(seeStatement);
-        contact.setSeeWritings(seeWritings);
+        followControls.apply(contact);
 
         if (selectedFreer != null) {
             if(selectedFreer.getCid()!=null) {
@@ -658,8 +647,6 @@ public class CreateContactActivity extends BaseCryptoActivity {
 
         String titlesText = titlesInput.getText() != null ? titlesInput.getText().toString().trim() : "";
         String memo = memoInput.getText() != null ? memoInput.getText().toString().trim() : "";
-        boolean seeStatement = seeStatementCheckBox.isChecked();
-        boolean seeWritings = seeWritingsCheckBox.isChecked();
 
         // Parse titles by comma
         List<String> titlesList = new ArrayList<>();
@@ -680,8 +667,7 @@ public class CreateContactActivity extends BaseCryptoActivity {
         contact.setFid(selectedFid);
         if (!titlesList.isEmpty()) contact.setTitles(titlesList);
         if (!memo.isEmpty()) contact.setMemo(memo);
-        contact.setSeeStatement(seeStatement);
-        contact.setSeeWritings(seeWritings);
+        followControls.apply(contact);
 
         if (selectedFreer != null) {
             contact.setCid(selectedFreer.getCid());

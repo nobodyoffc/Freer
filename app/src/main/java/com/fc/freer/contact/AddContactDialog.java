@@ -5,7 +5,6 @@ import android.content.Context;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.TextView;
 
 import com.fc.fc_ajdk.constants.Constants;
@@ -47,8 +46,7 @@ public class AddContactDialog {
     private TextView fidDisplayText;
     private TextInputEditText titlesInput;
     private TextInputEditText memoInput;
-    private CheckBox seeStatementCheckBox;
-    private CheckBox seeWritingsCheckBox;
+    private FollowControls followControls;
     private Button stopButton;
     private Button nextButton;
     private Button carveButton;
@@ -116,16 +114,11 @@ public class AddContactDialog {
         memoInput = dialogView.findViewById(R.id.memoInput);
         memoInput.setHint(context.getString(R.string.input_the_memo) + " (optional)");
 
-        seeStatementCheckBox = dialogView.findViewById(R.id.seeStatementCheckBox);
-        seeWritingsCheckBox = dialogView.findViewById(R.id.seeWritingsCheckBox);
+        followControls = new FollowControls(dialogView.findViewById(R.id.followControls));
 
         stopButton = dialogView.findViewById(R.id.stopButton);
         nextButton = dialogView.findViewById(R.id.nextButton);
         carveButton = dialogView.findViewById(R.id.carveButton);
-
-        // Set default checkbox values
-        seeStatementCheckBox.setChecked(true);
-        seeWritingsCheckBox.setChecked(true);
     }
 
     private void setupButtons() {
@@ -150,8 +143,6 @@ public class AddContactDialog {
 
         String titlesText = titlesInput.getText() != null ? titlesInput.getText().toString().trim() : "";
         String memo = memoInput.getText() != null ? memoInput.getText().toString().trim() : "";
-        boolean seeStatement = seeStatementCheckBox.isChecked();
-        boolean seeWritings = seeWritingsCheckBox.isChecked();
 
         // Parse titles by comma
         List<String> titlesList = new ArrayList<>();
@@ -191,10 +182,8 @@ public class AddContactDialog {
             contact.setMemo(memo);
             currentContact.setMemo(memo);
         }
-        contact.setSeeStatement(seeStatement);
-        currentContact.setSeeStatement(seeStatement);
-        contact.setSeeWritings(seeWritings);
-        currentContact.setSeeWritings(seeWritings);
+        followControls.apply(contact);
+        followControls.apply(currentContact);
 
         String feipJson = makeAddContactFeip(contact, pubkey);
 

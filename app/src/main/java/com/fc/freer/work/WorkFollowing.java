@@ -15,8 +15,8 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * The Following feed of one kind: works by the contacts this identity follows (a contact with
- * "See writings" on), as on Freer Mac's {@code FollowingSync}.
+ * The Following feed of one kind: works by the contacts this identity follows for that kind
+ * ({@link Contact#isFollowed}), as on Freer Mac's {@code FollowingSync}.
  *
  * <p>Each pass reads the rows its followed FIDs changed since the cursor, and classifies them
  * against what was kept: <b>new</b> when born since the last pass, <b>updated</b> when its edition
@@ -29,22 +29,24 @@ import java.util.TreeSet;
  */
 public final class WorkFollowing {
     public static final int BACKLOG_SIZE = 10;
-    static final int PAGE_SIZE = 100;
-    static final int MAX_PAGES = 10;
+    public static final int PAGE_SIZE = 100;
+    public static final int MAX_PAGES = 10;
     /** The cursor may advance to the chain tip less this, on a pass that read everything. */
     static final long BEST_HEIGHT_SLACK = 20;
 
     private WorkFollowing() {}
 
-    /** The FIDs this identity follows for works, from its contacts. Blocking. */
-    public static Set<String> followedFids(Context context, String fid) {
+    /**
+     * The FIDs this identity follows for {@code kind} (one of {@code Contact.FOLLOW_KINDS}, the
+     * kind's index name), from its contacts' {@code follow} / {@code followMute}. Blocking.
+     */
+    public static Set<String> followedFids(Context context, String fid, String kind) {
         Set<String> out = new TreeSet<>();
         ContactManager contacts = ContactManager.getInstance(context, fid);
         List<Contact> all = contacts.getPaginatedContacts(10_000, null, false, context);
         if (all == null) return out;
         for (Contact contact : all) {
-            if (contact == null || Boolean.FALSE.equals(contact.getActive())) continue;
-            if (!Boolean.TRUE.equals(contact.getSeeWritings())) continue;
+            if (contact == null || !contact.isFollowed(kind)) continue;
             String followed = contact.getFid();
             if (followed != null && !followed.isEmpty() && !followed.equals(fid)) out.add(followed);
         }
@@ -57,7 +59,7 @@ public final class WorkFollowing {
      */
     public static int sync(Context context, String fid, WorkKind kind) {
         WorkStore store = new WorkStore(fid);
-        Set<String> followed = followedFids(context, fid);
+        Set<String> followed = followedFids(context, fid, kind.index);
 
         for (WorkStore.FollowedWork row : store.followed(kind)) {
             if (!followed.contains(row.getWork().getPublisher())) store.removeFollowed(row);
@@ -168,7 +170,7 @@ public final class WorkFollowing {
         return next;
     }
 
-    static long nextCursor(long maxSeen, Long bestHeight, long old) {
+    public static long nextCursor(long maxSeen, Long bestHeight, long old) {
         long quiet = Math.max(0, (bestHeight == null ? 0 : bestHeight) - BEST_HEIGHT_SLACK);
         return Math.max(old, Math.max(maxSeen, quiet));
     }

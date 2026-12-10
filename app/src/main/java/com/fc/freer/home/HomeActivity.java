@@ -212,7 +212,7 @@ public class HomeActivity extends AppCompatActivity {
             setIconForMenuItem(R.id.menu_service, R.drawable.ic_service);
             setIconForMenuItem(R.id.menu_token, R.drawable.ic_chip);
             setIconForMenuItem(R.id.menu_protocol, R.drawable.ic_protocol);
-            setIconForMenuItem(R.id.menu_carve, R.drawable.ic_carve);
+            setIconForMenuItem(R.id.menu_statement, R.drawable.ic_statement);
             setIconForMenuItem(R.id.menu_todo, R.drawable.ic_todo);
             setIconForMenuItem(R.id.menu_text, R.drawable.ic_article);
             setIconForMenuItem(R.id.menu_image, R.drawable.ic_photo);
@@ -558,8 +558,8 @@ public class HomeActivity extends AppCompatActivity {
                 TimberLogger.e(TAG, "menu_proof view not found");
             }
 
-            // Text (FEIP21), Image (FEIP24) and Video (FEIP25) in a row, and Sound (FEIP23) under
-            // Text where TOTP was (TOTP is in the Tools menu).
+            // Sound (FEIP23), Statement and Disk in a row, and Text (FEIP21), Image (FEIP24) and
+            // Video (FEIP25) under them (TOTP is in the Tools menu).
             bindWorkTile(R.id.menu_text, com.fc.freer.work.WorkKind.TEXT);
             bindWorkTile(R.id.menu_image, com.fc.freer.work.WorkKind.IMAGE);
             bindWorkTile(R.id.menu_video, com.fc.freer.work.WorkKind.VIDEO);
@@ -578,15 +578,13 @@ public class HomeActivity extends AppCompatActivity {
                 TimberLogger.e(TAG, "menu_disk view not found");
             }
 
-            // Carve
-            View carveView = findViewById(R.id.menu_carve);
-            if (carveView != null) {
-                carveView.setOnClickListener(v -> {
-                    Intent intent = new Intent(HomeActivity.this, com.fc.freer.tx.CarveActivity.class);
-                    startActivity(intent);
-                });
+            // Statement (FEIP8), between Sound and Disk. Carve is in Pay.
+            View statementView = findViewById(R.id.menu_statement);
+            if (statementView != null) {
+                statementView.setOnClickListener(v -> startActivity(
+                        new Intent(HomeActivity.this, com.fc.freer.statement.StatementsActivity.class)));
             } else {
-                TimberLogger.e(TAG, "menu_carve view not found");
+                TimberLogger.e(TAG, "menu_statement view not found");
             }
 
             // Todo (Pending Issues)

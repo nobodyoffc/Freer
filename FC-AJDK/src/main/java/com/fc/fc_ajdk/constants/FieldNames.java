@@ -248,8 +248,8 @@ public class FieldNames {
     public static final String DELETED = "deleted";
     public static final String TITLES = "titles";
     public static final String MEMO = "memo";
-    public static final String SEE_STATEMENT = "seeStatement";
-    public static final String SEE_WRITINGS = "seeWritings";
+    public static final String FOLLOW = "follow";
+    public static final String FOLLOW_MUTE = "followMute";
     public static final String NOTICE_FEE = "noticeFee";
     public static final String UPDATE_HEIGHT = "updateHeight";
 

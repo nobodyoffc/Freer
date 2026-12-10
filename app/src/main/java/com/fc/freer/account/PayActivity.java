@@ -319,6 +319,12 @@ public class PayActivity extends BaseCryptoActivity {
             scanQrButton.setOnClickListener(v -> launchQrScanner());
         }
 
+        // Carve: OP_RETURN data on a transaction, formerly its own home tile.
+        View carveButton = findViewById(R.id.carveButton);
+        if (carveButton != null) {
+            carveButton.setOnClickListener(v -> startActivity(new Intent(this, com.fc.freer.tx.CarveActivity.class)));
+        }
+
         // Pay button
         if (payButton != null) {
             payButton.setOnClickListener(v -> handlePay());

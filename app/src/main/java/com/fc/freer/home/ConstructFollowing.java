@@ -28,7 +28,7 @@ import java.util.TreeSet;
 
 /**
  * The Following feed of App, Service, Protocol and Code: the records owned by the contacts this
- * identity follows (a contact with "See its writings" on), as Text, Image and Video have for works.
+ * identity follows for that kind ({@code Contact.isFollowed}), as Text, Image and Video have for works.
  *
  * <p>It is read only when the list asks — on opening the page, or pulling it down — never in the
  * background. Each pass reads the records its followed owners changed since the cursor and says
@@ -195,7 +195,7 @@ public final class ConstructFollowing {
      */
     public static int sync(Context context, String fid, FavoriteKind kind) {
         Store store = new Store(fid);
-        Set<String> followed = WorkFollowing.followedFids(context, fid);
+        Set<String> followed = WorkFollowing.followedFids(context, fid, kind.index);
         Class<? extends FcEntity> type = kind.entityClass;
 
         for (FollowedRecord row : store.list(kind)) {

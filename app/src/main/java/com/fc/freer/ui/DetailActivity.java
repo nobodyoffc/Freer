@@ -198,6 +198,8 @@ public class DetailActivity extends AppCompatActivity {
     private String detailTitle(Class<?> entityClass) {
         if (entityClass == com.fc.fc_ajdk.data.feipData.Proof.class) return getString(R.string.proof_detail);
         if (entityClass == com.fc.fc_ajdk.data.feipData.ProofHistory.class) return getString(R.string.proof_record_detail);
+        // Like a work's detail page, titled by its kind alone.
+        if (entityClass == com.fc.fc_ajdk.data.feipData.Statement.class) return getString(R.string.menu_statement);
         return entityClass.getSimpleName().replace("Detail","") + " "+getString(R.string.detail);
     }
 }

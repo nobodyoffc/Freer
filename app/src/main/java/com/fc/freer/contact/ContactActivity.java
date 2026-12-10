@@ -299,8 +299,11 @@ public class ContactActivity extends SyncedListActivity<Contact> {
         contactForChain.setFid(contact.getFid());
         contactForChain.setTitles(contact.getTitles());
         contactForChain.setMemo(contact.getMemo());
-        contactForChain.setSeeStatement(contact.getSeeStatement());
-        contactForChain.setSeeWritings(contact.getSeeWritings());
+        Contact follow = com.fc.fc_ajdk.utils.JsonUtils.fromJson(contact.toJson(), Contact.class);
+        if (follow == null) follow = contact;
+        follow.normalizeFollow();
+        contactForChain.setFollow(follow.getFollow());
+        contactForChain.setFollowMute(follow.getFollowMute());
 
         // Get private key for transaction signing
         byte[] prikey = SecurePrikeyManager.fetchPrikeySilent(liveKeyInfo.getPrikeyCipher());

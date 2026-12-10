@@ -89,30 +89,13 @@
 
             </LinearLayout>
 
-            <!-- Check Container -->
-            <LinearLayout
-                android:id="@+id/checkContainer"
+            <!-- Follow -->
+            <include
+                android:id="@+id/followControls"
+                layout="@layout/view_follow_controls"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:layout_marginBottom="16dp">
-
-                <CheckBox
-                    android:id="@+id/seeStatementCheckBox"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/see_statement"
-                    android:textColor="@color/text"
-                    android:layout_marginEnd="16dp" />
-
-                <CheckBox
-                    android:id="@+id/seeWritingsCheckBox"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/see_writings"
-                    android:textColor="@color/text" />
-
-            </LinearLayout>
+                android:layout_marginBottom="16dp" />
 
             <!-- Button Container -->
             <LinearLayout

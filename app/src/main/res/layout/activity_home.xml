@@ -194,13 +194,13 @@
                         android:textAlignment="center"/>
                 </LinearLayout>
 
-                <!-- Text (FEIP21) (fourth row, above Sound) -->
+                <!-- Text (FEIP21) (fifth row, under Sound) -->
                 <LinearLayout
                     android:id="@+id/menu_text"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_columnWeight="1"
-                    android:layout_row="3"
+                    android:layout_row="4"
                     android:layout_column="0"
                     android:gravity="center"
                     android:orientation="vertical"
@@ -224,13 +224,13 @@
                         android:textAlignment="center"/>
                 </LinearLayout>
 
-                <!-- Image (FEIP24) (fourth row, above Sound) -->
+                <!-- Image (FEIP24) (fifth row, under Sound) -->
                 <LinearLayout
                     android:id="@+id/menu_image"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_columnWeight="1"
-                    android:layout_row="3"
+                    android:layout_row="4"
                     android:layout_column="1"
                     android:gravity="center"
                     android:orientation="vertical"
@@ -254,13 +254,13 @@
                         android:textAlignment="center"/>
                 </LinearLayout>
 
-                <!-- Video (FEIP25) (fourth row, above Sound) -->
+                <!-- Video (FEIP25) (fifth row, under Sound) -->
                 <LinearLayout
                     android:id="@+id/menu_video"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_columnWeight="1"
-                    android:layout_row="3"
+                    android:layout_row="4"
                     android:layout_column="2"
                     android:gravity="center"
                     android:orientation="vertical"
@@ -350,7 +350,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_columnWeight="1"
-                    android:layout_row="4"
+                    android:layout_row="3"
                     android:layout_column="2"
                     android:gravity="center"
                     android:orientation="vertical"
@@ -411,7 +411,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_columnWeight="1"
-                    android:layout_row="4"
+                    android:layout_row="5"
                     android:layout_column="1"
                     android:gravity="center"
                     android:orientation="vertical"
@@ -942,8 +942,8 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_columnWeight="1"
-                    android:layout_row="5"
-                    android:layout_column="1"
+                    android:layout_row="6"
+                    android:layout_column="0"
                     android:gravity="center"
                     android:orientation="vertical"
                     android:padding="8dp"
@@ -1026,13 +1026,13 @@
                         android:textAlignment="center"/>
                 </LinearLayout>
 
-                <!-- Sound (FEIP23), under Text; TOTP is in the Tools menu -->
+                <!-- Sound (FEIP23), above Text; TOTP is in the Tools menu -->
                 <LinearLayout
                     android:id="@+id/menu_sound"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_columnWeight="1"
-                    android:layout_row="4"
+                    android:layout_row="3"
                     android:layout_column="0"
                     android:gravity="center"
                     android:orientation="vertical"
@@ -1056,14 +1056,14 @@
                         android:textAlignment="center"/>
                 </LinearLayout>
 
-                <!-- Carve -->
+                <!-- Statement (FEIP8), between Sound and Disk -->
                 <LinearLayout
-                    android:id="@+id/menu_carve"
+                    android:id="@+id/menu_statement"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_columnWeight="1"
-                    android:layout_row="6"
-                    android:layout_column="0"
+                    android:layout_row="3"
+                    android:layout_column="1"
                     android:gravity="center"
                     android:orientation="vertical"
                     android:padding="8dp"
@@ -1073,8 +1073,8 @@
                         android:layout_width="82dp"
                         android:layout_height="82dp"
                         android:tag="icon"
-                        android:src="@drawable/ic_carve"
-                        android:contentDescription="@string/carve"
+                        android:src="@drawable/ic_statement"
+                        android:contentDescription="@string/menu_statement"
                         android:background="@drawable/icon_background"
                         android:padding="12dp"/>
 
@@ -1082,9 +1082,10 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="@string/carve"
+                        android:text="@string/menu_statement"
                         android:textAlignment="center"/>
                 </LinearLayout>
+
             </GridLayout>
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>

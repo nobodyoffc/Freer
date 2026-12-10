@@ -38,7 +38,7 @@ import java.util.Locale;
 /**
  * Published Texts, Images or Videos ({@link WorkKind#EXTRA}), as on Freer Mac and iOS:
  * <ul>
- *   <li><b>Following</b> — works by the contacts this FID follows ("See writings"), new and
+ *   <li><b>Following</b> — works by the contacts this FID follows for this kind, new and
  *   changed ones unread first;</li>
  *   <li><b>Favorites</b> — works this FID chose to keep, in its own order (FAVORITES_SPEC.md);</li>
  *   <li><b>Mine</b>, <b>Discover</b>, <b>Deleted</b> — this FID's works, everyone's, this FID's

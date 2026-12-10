@@ -7,7 +7,6 @@ import android.app.AlertDialog;
 import android.os.Bundle;
 import android.view.MotionEvent;
 import android.view.View;
-import android.widget.CheckBox;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -55,8 +54,7 @@ public class UpdateContactActivity extends BaseCryptoActivity {
     private TextView fidDisplayTextView;
     private TextInputEditText titlesInput;
     private TextInputEditText memoInput;
-    private CheckBox seeStatementCheckBox;
-    private CheckBox seeWritingsCheckBox;
+    private FollowControls followControls;
 
     // Action Buttons
     private ImageButton clearButton;
@@ -148,8 +146,7 @@ public class UpdateContactActivity extends BaseCryptoActivity {
         memoInput = memoView.findViewById(R.id.textInput);
         memoInput.setHint(getString(R.string.input_the_memo) + " (optional)");
 
-        seeStatementCheckBox = findViewById(R.id.seeStatementCheckBox);
-        seeWritingsCheckBox = findViewById(R.id.seeWritingsCheckBox);
+        followControls = new FollowControls(findViewById(R.id.followControls));
 
         // Action Buttons
         clearButton = findViewById(R.id.clearButton);
@@ -198,9 +195,7 @@ public class UpdateContactActivity extends BaseCryptoActivity {
             memoInput.setText(originalContact.getMemo());
         }
 
-        // Set checkboxes
-        seeStatementCheckBox.setChecked(originalContact.getSeeStatement() != null ? originalContact.getSeeStatement() : true);
-        seeWritingsCheckBox.setChecked(originalContact.getSeeWritings() != null ? originalContact.getSeeWritings() : true);
+        followControls.load(originalContact);
     }
 
     private void loadAvatar(String fid) {
@@ -237,16 +232,13 @@ public class UpdateContactActivity extends BaseCryptoActivity {
     private void clearAllInputs() {
         titlesInput.setText("");
         memoInput.setText("");
-        seeStatementCheckBox.setChecked(true);
-        seeWritingsCheckBox.setChecked(true);
+        followControls.reset();
         ToastUtils.makeText(this, getString(R.string.cleared));
     }
 
     private void updateContactToDatabase() {
         String titlesText = titlesInput.getText() != null ? titlesInput.getText().toString().trim() : "";
         String memo = memoInput.getText() != null ? memoInput.getText().toString().trim() : "";
-        boolean seeStatement = seeStatementCheckBox.isChecked();
-        boolean seeWritings = seeWritingsCheckBox.isChecked();
 
         // Parse titles by comma
         List<String> titlesList = new ArrayList<>();
@@ -270,8 +262,7 @@ public class UpdateContactActivity extends BaseCryptoActivity {
 
         if (!titlesList.isEmpty()) updatedContact.setTitles(titlesList);
         if (!memo.isEmpty()) updatedContact.setMemo(memo);
-        updatedContact.setSeeStatement(seeStatement);
-        updatedContact.setSeeWritings(seeWritings);
+        followControls.apply(updatedContact);
 
         // Update locally without blockchain transaction
         updatedContact.setOnChain(false); // Mark as off-chain
@@ -305,8 +296,6 @@ public class UpdateContactActivity extends BaseCryptoActivity {
     private void carveContact() {
         String titlesText = titlesInput.getText() != null ? titlesInput.getText().toString().trim() : "";
         String memo = memoInput.getText() != null ? memoInput.getText().toString().trim() : "";
-        boolean seeStatement = seeStatementCheckBox.isChecked();
-        boolean seeWritings = seeWritingsCheckBox.isChecked();
 
         // Parse titles by comma
         List<String> titlesList = new ArrayList<>();
@@ -329,8 +318,7 @@ public class UpdateContactActivity extends BaseCryptoActivity {
         updatedContact.setFid(originalContact.getFid());
         if (!titlesList.isEmpty()) updatedContact.setTitles(titlesList);
         if (!memo.isEmpty()) updatedContact.setMemo(memo);
-        updatedContact.setSeeStatement(seeStatement);
-        updatedContact.setSeeWritings(seeWritings);
+        followControls.apply(updatedContact);
 
         // Keep original contact properties
         updatedContact.setCid(originalContact.getCid());
