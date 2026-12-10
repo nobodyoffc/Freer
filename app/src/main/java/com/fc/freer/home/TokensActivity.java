@@ -497,6 +497,13 @@ public class TokensActivity extends RecordListActivity<TokensActivity.Row> {
         bindThumb(v, t, dep);
 
         if (selecting || tab == HIDDEN) return;
+        // Records, Send, Burn, Issue and Holders all in the accent colour; some of these
+        // drawables are black on their own.
+        android.content.res.ColorStateList accent = android.content.res.ColorStateList.valueOf(
+                androidx.core.content.ContextCompat.getColor(this, R.color.accent));
+        v.favorite.setImageTintList(accent);
+        v.rate.setImageTintList(accent);
+        v.edit.setImageTintList(accent);
         v.favorite.setVisibility(View.VISIBLE);
         v.favorite.setImageResource(R.drawable.ic_record);
         v.favorite.setContentDescription(getString(R.string.records));
