@@ -275,6 +275,19 @@ public class PopupMenuHelper {
             }
         });
 
+        // Per device, like the labels: any identity may update the app.
+        TextView checkUpdate = popupView.findViewById(R.id.check_update);
+        checkUpdate.setText(context.getString(R.string.update_menu, com.fc.freer.BuildConfig.VERSION_NAME));
+        if (context instanceof android.app.Activity) {
+            android.app.Activity activity = (android.app.Activity) context;
+            checkUpdate.setOnClickListener(v -> {
+                popupWindow.dismiss();
+                com.fc.freer.home.AppUpdate.check(activity);
+            });
+        } else {
+            checkUpdate.setVisibility(View.GONE);
+        }
+
         // Settings belong to the main FID. A sub-identity may only name its own CID.
         FidManager fidManager = FidManager.getInstance();
         if (fidManager != null && !fidManager.isLiveFidMain()) {

@@ -21,6 +21,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 
 /**
  * The download icon of an App row. An App lists its files in {@code downloads} (one per
@@ -78,6 +79,20 @@ final class AppDownloads {
             openLink(activity, link);
             return;
         }
+        fetch(activity, app, did, link, file -> {
+            ToastUtils.makeText(activity, activity.getString(R.string.download_successful));
+            openHat(activity, did);
+        }, kept -> openHat(activity, did));
+    }
+
+    /**
+     * Fetches the file named by {@code did}, from this FID's DISK first, then from {@code link},
+     * keeping it only when its bytes hash back to the did. {@code onDownloaded} gets the local
+     * file after a fresh download; {@code onKept} gets it when the phone already had it, with
+     * no DISK charge. Both run on the UI thread; a failure is toasted.
+     */
+    static void fetch(Activity activity, App app, String did, String link,
+                      Consumer<File> onDownloaded, Consumer<File> onKept) {
         FidManager fidManager = FidManager.getInstance();
         String liveFid = fidManager != null ? fidManager.getLiveFid() : null;
         if (liveFid == null) {
@@ -85,10 +100,10 @@ final class AppDownloads {
             return;
         }
         HatManager hatManager = HatManager.getInstance(activity, liveFid);
-        // Already on this phone: open it, with no DISK charge.
         Hat kept = hatManager.getHatById(did);
-        if (kept != null && localCopy(kept) != null) {
-            openHat(activity, did);
+        File keptFile = kept != null ? localCopy(kept) : null;
+        if (keptFile != null) {
+            onKept.accept(keptFile);
             return;
         }
 
@@ -101,14 +116,15 @@ final class AppDownloads {
         new Thread(() -> {
             Hat hat = dsm.downloadByDid(did, name, desc, progress);
             if (hat == null && link != null) hat = dsm.downloadByLink(did, link, name, desc, progress);
-            Hat done = hat;
+            // addHatLocation writes the stored HAT, not always the object handed back.
+            Hat stored = hat != null ? hatManager.getHatById(did) : null;
+            File file = stored != null ? localCopy(stored) : null;
             String error = dsm.getLastError();
             activity.runOnUiThread(() -> {
                 if (activity.isFinishing() || activity.isDestroyed()) return;
                 progress.dismiss();
-                if (done != null) {
-                    ToastUtils.makeText(activity, activity.getString(R.string.download_successful));
-                    openHat(activity, done.getId());
+                if (file != null) {
+                    onDownloaded.accept(file);
                 } else {
                     ToastUtils.makeText(activity, activity.getString(R.string.download_failed, error));
                 }
@@ -132,7 +148,7 @@ final class AppDownloads {
         activity.startActivity(intent);
     }
 
-    private static void openLink(Activity activity, String link) {
+    static void openLink(Activity activity, String link) {
         try {
             activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(link)));
         } catch (Exception e) {
@@ -140,11 +156,11 @@ final class AppDownloads {
         }
     }
 
-    private static boolean validDid(String did) {
+    static boolean validDid(String did) {
         return did != null && did.matches("[0-9a-fA-F]{64}");
     }
 
-    private static boolean webLink(String link) {
+    static boolean webLink(String link) {
         if (link == null) return false;
         String lower = link.trim().toLowerCase(Locale.ROOT);
         return lower.startsWith("https://") || lower.startsWith("http://");
