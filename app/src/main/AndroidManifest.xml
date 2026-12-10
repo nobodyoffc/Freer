@@ -863,6 +863,10 @@
             android:name="com.fc.freer.work.WorkDetailActivity"
             android:exported="false"
             android:screenOrientation="portrait"/>
+        <activity
+            android:name="com.fc.freer.work.RemarkThreadActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"/>
 
         <!-- Turns with the phone without restarting, so a playing video keeps its place. -->
         <activity

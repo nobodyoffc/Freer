@@ -83,7 +83,7 @@ public class WorkDetailActivity extends BaseCryptoActivity {
         fid = FidManager.getInstance().getLiveFid();
         render();
         if (work.getId() != null) {
-            remarks = new WorkRemarks(this, work.getId(), fid);
+            remarks = new WorkRemarks(this, work.getId(), work.getTitle(), fid);
             remarks.load(true);
         }
     }

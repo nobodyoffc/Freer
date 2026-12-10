@@ -231,13 +231,13 @@ public final class WorkManager {
 
     /**
      * The query for the live remarks anchored to {@code targetId}, oldest first, as a thread
-     * reads. A remark's {@code onDid} holds the target's <i>record id</i> (its publish txid) —
+     * reads. A remark's {@code onId} holds the target's <i>record id</i> (its publish txid) —
      * Mac and iOS fill it the same way — so a remark follows the work through its editions.
      */
     static Fcdsl remarksFcdsl(String targetId, com.fc.fc_ajdk.data.feipData.Remark after, int size) {
         Fcdsl fcdsl = new Fcdsl();
         fcdsl.addSize(size);
-        fcdsl.addNewQuery().addNewTerms().addNewFields(FieldNames.ON_DID).addNewValues(targetId);
+        fcdsl.addNewQuery().addNewTerms().addNewFields(FieldNames.ON_ID).addNewValues(targetId);
         fcdsl.addNewExcept().addNewTerms().addNewFields(FieldNames.DELETED).addNewValues(Values.TRUE);
         fcdsl.addSort(FieldNames.LAST_HEIGHT, Values.ASC).addSort(FieldNames.ID, Values.ASC);
         if (after != null && after.getLastHeight() != null && after.getId() != null) {
@@ -261,7 +261,7 @@ public final class WorkManager {
             // A lax server must not put another record's remark, or a deleted one, here.
             List<com.fc.fc_ajdk.data.feipData.Remark> kept = new ArrayList<>();
             for (com.fc.fc_ajdk.data.feipData.Remark row : rows) {
-                if (targetId.equals(row.getOnDid()) && !Boolean.TRUE.equals(row.isDeleted())) kept.add(row);
+                if (targetId.equals(row.getOnId()) && !Boolean.TRUE.equals(row.isDeleted())) kept.add(row);
             }
             return kept;
         } catch (Exception e) {
@@ -270,16 +270,76 @@ public final class WorkManager {
         }
     }
 
+    /** How many remarks a whole thread reads at once. */
+    public static final int REMARK_THREAD_PAGE = 100;
+
     /**
-     * A remark on {@code onDid}: a title (required), an optional summary — both carved — and
+     * The query for every remark in the thread under {@code rootId} — the remarks on it, the
+     * remarks on those, and so on — in the order they were carved, so a parent always comes
+     * before its replies. Deleted ones are included: a deleted remark still holds its replies.
+     */
+    static Fcdsl remarkThreadFcdsl(String rootId, com.fc.fc_ajdk.data.feipData.Remark after, int size) {
+        Fcdsl fcdsl = new Fcdsl();
+        fcdsl.addSize(size);
+        fcdsl.addNewQuery().addNewTerms().addNewFields(FieldNames.ROOT_ID).addNewValues(rootId);
+        fcdsl.addSort(FieldNames.BIRTH_HEIGHT, Values.ASC).addSort(FieldNames.ID, Values.ASC);
+        if (after != null && after.getBirthHeight() != null && after.getId() != null) {
+            fcdsl.addAfter(Arrays.asList(String.valueOf(after.getBirthHeight()), after.getId()));
+        }
+        return fcdsl;
+    }
+
+    /** One page of the thread under {@code rootId}; null when the chain could not be read. Blocking. */
+    public static List<com.fc.fc_ajdk.data.feipData.Remark> remarkThread(
+            String rootId, com.fc.fc_ajdk.data.feipData.Remark after, int size) {
+        FapiClient client = fapiClient();
+        if (client == null || rootId == null) return null;
+        try {
+            List<com.fc.fc_ajdk.data.feipData.Remark> rows = client.entitySearch(REMARK_INDEX,
+                    remarkThreadFcdsl(rootId, after, size), com.fc.fc_ajdk.data.feipData.Remark.class);
+            if (rows == null) return client.getCachedBestHeight() == null ? null : new ArrayList<>();
+            List<com.fc.fc_ajdk.data.feipData.Remark> kept = new ArrayList<>();
+            for (com.fc.fc_ajdk.data.feipData.Remark row : rows) {
+                if (rootId.equals(row.getRootId())) kept.add(row);
+            }
+            return kept;
+        } catch (Exception e) {
+            TimberLogger.w(TAG, "remarkThread %s: %s", rootId, e.getMessage());
+            return null;
+        }
+    }
+
+    /** How many live remarks the thread under {@code rootId} holds; null when unknown. Blocking. */
+    public static Long remarkThreadCount(String rootId) {
+        FapiClient client = fapiClient();
+        if (client == null || rootId == null) return null;
+        try {
+            Fcdsl fcdsl = new Fcdsl();
+            fcdsl.setEntity(REMARK_INDEX);
+            fcdsl.addSize(1);
+            fcdsl.addNewQuery().addNewTerms().addNewFields(FieldNames.ROOT_ID).addNewValues(rootId);
+            fcdsl.addNewExcept().addNewTerms().addNewFields(FieldNames.DELETED).addNewValues(Values.TRUE);
+            com.fc.fc_ajdk.fapi.message.FapiResponse response = client.search(fcdsl);
+            if (response == null) return null;
+            // No hits comes back as an error code, not as a total of 0.
+            if (!Integer.valueOf(0).equals(response.getCode())) return 0L;
+            return response.getTotal();
+        } catch (Exception e) {
+            TimberLogger.w(TAG, "remarkThreadCount %s: %s", rootId, e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * A remark on {@code onId}: a title (required), an optional summary — both carved — and
      * optionally {@code did}, the DISK file holding a longer text.
      */
-    public static String remarkPublishJson(String title, String onDid, String did, String summary, List<String> locas) {
+    public static String remarkPublishJson(String title, String onId, String did, String summary, List<String> locas) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("op", "publish");
         put(data, "title", title);
         put(data, "did", did);
-        put(data, "onDid", onDid);
+        put(data, "onId", onId);
         if (did != null) put(data, "format", "text/plain");
         put(data, "summary", summary);
         if (locas != null && !locas.isEmpty()) data.put("locas", locas);

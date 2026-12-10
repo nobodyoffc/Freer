@@ -207,7 +207,7 @@ public class WorkManagerTest {
         assertEquals("Remark", feip.get("name").getAsString());
         JsonObject data = feip.getAsJsonObject("data");
         assertEquals("publish", data.get("op").getAsString());
-        assertEquals(ID, data.get("onDid").getAsString());
+        assertEquals(ID, data.get("onId").getAsString());
         assertEquals("Nice", data.get("title").getAsString());
         assertFalse(data.has("did"));
         assertFalse(data.has("format"));
@@ -228,9 +228,27 @@ public class WorkManagerTest {
     public void aThreadReadsLiveRemarksOnTheTargetOldestFirst() {
         JsonObject q = parse(com.fc.fc_ajdk.utils.JsonUtils.toJson(WorkManager.remarksFcdsl(ID, null, 50)));
         JsonObject terms = q.getAsJsonObject("query").getAsJsonObject("terms");
-        assertEquals("onDid", terms.getAsJsonArray("fields").get(0).getAsString());
+        assertEquals("onId", terms.getAsJsonArray("fields").get(0).getAsString());
         assertEquals(ID, terms.getAsJsonArray("values").get(0).getAsString());
         assertTrue(q.has("except"));
         assertEquals("asc", q.getAsJsonArray("sort").get(0).getAsJsonObject().get("order").getAsString());
+    }
+
+    @Test
+    public void aWholeThreadReadsByRootIdInCarveOrderDeletedIncluded() {
+        JsonObject q = parse(com.fc.fc_ajdk.utils.JsonUtils.toJson(WorkManager.remarkThreadFcdsl(ID, null, 100)));
+        JsonObject terms = q.getAsJsonObject("query").getAsJsonObject("terms");
+        assertEquals("rootId", terms.getAsJsonArray("fields").get(0).getAsString());
+        assertEquals(ID, terms.getAsJsonArray("values").get(0).getAsString());
+        // A deleted remark still holds its replies in place.
+        assertFalse(q.has("except"));
+        assertEquals("birthHeight", q.getAsJsonArray("sort").get(0).getAsJsonObject().get("field").getAsString());
+
+        com.fc.fc_ajdk.data.feipData.Remark last = new com.fc.fc_ajdk.data.feipData.Remark();
+        last.setId(DID);
+        last.setBirthHeight(1300L);
+        JsonObject next = parse(com.fc.fc_ajdk.utils.JsonUtils.toJson(WorkManager.remarkThreadFcdsl(ID, last, 100)));
+        assertEquals("1300", next.getAsJsonArray("after").get(0).getAsString());
+        assertEquals(DID, next.getAsJsonArray("after").get(1).getAsString());
     }
 }

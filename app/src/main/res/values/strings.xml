@@ -1780,6 +1780,11 @@
     <string name="remark_published">Remark carved</string>
     <string name="remark_deleted">Remark deleted</string>
     <string name="remark_delete_confirm">Delete this remark? It stays on the chain, flagged deleted, and leaves this thread.</string>
+    <string name="remark_reply">Reply</string>
+    <string name="remark_reply_to">Replying to: %1$s</string>
+    <string name="remark_reply_marker">↪ %1$s</string>
+    <string name="remark_deleted_placeholder">(Remark deleted)</string>
+    <string name="remarks_thread_all">All remarks and replies (%1$d)</string>
     <string name="circulating">Circulating</string>
     <string name="capacity">Capacity</string>
     <string name="decimal">Decimal</string>

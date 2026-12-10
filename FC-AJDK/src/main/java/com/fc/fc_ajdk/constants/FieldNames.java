@@ -216,7 +216,8 @@ public class FieldNames {
     public static final String CAUSE = "cause";
     public static final String REMARK_ID = "remarkId";
     public static final String REMARK_IDS = "remarkIds";
-    public static final String ON_DID = "onDid";
+    public static final String ON_ID = "onId";
+    public static final String ROOT_ID = "rootId";
     public static final String AUTHORS = "authors";
     public static final String SUMMARY = "summary";
     public static final String FORMAT = "format";
