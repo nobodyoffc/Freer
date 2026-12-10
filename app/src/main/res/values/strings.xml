@@ -3441,6 +3441,11 @@
     <string name="record_recovered_count">Recover sent for %1$d. They come back when a block confirms it.</string>
     <string name="record_recovered_local">Recovered on this phone</string>
     <string name="record_deleted_local">Deleted on this phone</string>
+    <string name="record_erase">Erase</string>
+    <string name="record_erase_all_local">Erase all deleted on this phone</string>
+    <string name="record_erase_confirm">Erase %1$d deleted record(s) from this phone? They can\'t be recovered afterwards. Records deleted on chain stay on chain.</string>
+    <string name="record_erased_count">Erased %1$d from this phone</string>
+    <string name="record_erase_none">Nothing deleted on this phone to erase.</string>
     <string name="record_field_titles">Titles</string>
     <string name="record_field_memo">Memo</string>
     <string name="record_field_content">Content</string>

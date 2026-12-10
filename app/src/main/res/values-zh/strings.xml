@@ -3389,6 +3389,11 @@
     <string name="record_recovered_count">已发出恢复 %1$d 项，区块确认后恢复。</string>
     <string name="record_recovered_local">已在本机恢复</string>
     <string name="record_deleted_local">仅在本机删除</string>
+    <string name="record_erase">彻底删除</string>
+    <string name="record_erase_all_local">清空本机已删除</string>
+    <string name="record_erase_confirm">从本机彻底删除 %1$d 条已删除记录？之后将无法恢复。在链上删除的记录仍留在链上。</string>
+    <string name="record_erased_count">已从本机彻底删除 %1$d 条</string>
+    <string name="record_erase_none">本机没有可清除的已删除记录。</string>
     <string name="record_field_titles">称谓</string>
     <string name="record_field_memo">备注</string>
     <string name="record_field_content">内容</string>

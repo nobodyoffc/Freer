@@ -5,6 +5,7 @@ import android.view.View;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.PopupMenu;
 
 import com.fc.fc_ajdk.core.fch.RawTxInfo;
@@ -37,13 +38,17 @@ import java.util.List;
  *   loaded rows; the search button searches the whole copy.</li>
  *   <li><b>Deleted</b> — records deleted before they were carved (kept on this phone), then
  *   the ones deleted on chain, a page at a time. Recover puts them back: the first kind on this
- *   phone, the second in one carve for the batch.</li>
+ *   phone, the second in one carve for the batch. Erase removes the first kind from this phone
+ *   for good; the second stays on chain.</li>
  * </ul>
+ * More always ends with "Erase all deleted on this phone".
  * Each kind adds its row, its sorts, its own batch actions and its More menu.
  */
 public abstract class SyncedListActivity<T extends FcEntity> extends RecordListActivity<SyncedListActivity.Row<T>> {
     private static final String TAG = "SyncedList";
     protected static final int PAGE_SIZE = 30;
+    /** The More item this screen adds after the kind's own; kinds use small ids. */
+    private static final int MORE_ERASE_LOCAL = 900;
 
     protected static final TabSpec ALL = new TabSpec("all", R.string.record_tab_all, false);
     protected static final TabSpec DELETED = new TabSpec("deleted", R.string.images_tab_deleted, false);
@@ -160,6 +165,7 @@ public abstract class SyncedListActivity<T extends FcEntity> extends RecordListA
         if (tab == DELETED) {
             List<BatchAction<Row<T>>> out = new ArrayList<>();
             out.add(new BatchAction<>(R.string.recover, null, this::recover));
+            out.add(new BatchAction<>(R.string.record_erase, r -> r.localDeleted, this::erase));
             return out;
         }
         return allActions();
@@ -178,7 +184,14 @@ public abstract class SyncedListActivity<T extends FcEntity> extends RecordListA
     private void showMore(View anchor) {
         PopupMenu menu = new PopupMenu(this, anchor);
         fillMore(menu);
-        menu.setOnMenuItemClickListener(item -> onMore(item.getItemId()));
+        menu.getMenu().add(0, MORE_ERASE_LOCAL, 100, R.string.record_erase_all_local);
+        menu.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == MORE_ERASE_LOCAL) {
+                eraseAllLocal();
+                return true;
+            }
+            return onMore(item.getItemId());
+        });
         menu.show();
     }
 
@@ -254,6 +267,47 @@ public abstract class SyncedListActivity<T extends FcEntity> extends RecordListA
     @Override
     protected String emptyText() {
         return getString(tab == DELETED ? R.string.record_empty_deleted : R.string.record_empty_all);
+    }
+
+    // ---- erase ----
+
+    /** Removes records deleted on this phone from its recycle bin for good, after asking. */
+    private void erase(List<Row<T>> rows) {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.record_erase)
+                .setMessage(getString(R.string.record_erase_confirm, rows.size()))
+                .setPositiveButton(R.string.record_erase, (d, w) -> {
+                    List<T> records = new ArrayList<>();
+                    for (Row<T> row : rows) records.add(row.record);
+                    int erased = manager.removeFromLocalDeletedList(records);
+                    manager.commit();
+                    ToastUtils.makeText(this, getString(R.string.record_erased_count, erased));
+                    endSelection();
+                    reload();
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    /** Empties this phone's recycle bin for this kind, after asking. */
+    private void eraseAllLocal() {
+        long count = manager.getLocalDeletedListSize();
+        if (count <= 0) {
+            ToastUtils.makeText(this, R.string.record_erase_none);
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.record_erase_all_local)
+                .setMessage(getString(R.string.record_erase_confirm, (int) count))
+                .setPositiveButton(R.string.record_erase, (d, w) -> {
+                    manager.clearLocalDeletedList();
+                    manager.commit();
+                    ToastUtils.makeText(this, getString(R.string.record_erased_count, (int) count));
+                    if (selecting) endSelection();
+                    if (tab == DELETED) reload();
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
     }
 
     // ---- recover ----
