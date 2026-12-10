@@ -671,13 +671,6 @@ public abstract class ConstructActivity<T extends FcEntity> extends RecordListAc
         }
     }
 
-    private static String formatNumber(Long number) {
-        if (number == null) return "0";
-        if (number >= 1_000_000_000) return String.format(Locale.ROOT, "%.1fB", number / 1_000_000_000.0);
-        if (number >= 1_000_000) return String.format(Locale.ROOT, "%.1fM", number / 1_000_000.0);
-        if (number >= 1_000) return String.format(Locale.ROOT, "%.1fK", number / 1_000.0);
-        return String.valueOf(number);
-    }
 
     @Override
     protected void openRow(Row<T> row) {

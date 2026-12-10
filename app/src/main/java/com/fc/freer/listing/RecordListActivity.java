@@ -103,6 +103,15 @@ public abstract class RecordListActivity<T> extends BaseCryptoActivity {
         }
     }
 
+    /** A card's CDD, short: 1234 → 1.2K. */
+    protected static String formatNumber(Long number) {
+        if (number == null) return "0";
+        if (number >= 1_000_000_000) return String.format(java.util.Locale.ROOT, "%.1fB", number / 1_000_000_000.0);
+        if (number >= 1_000_000) return String.format(java.util.Locale.ROOT, "%.1fM", number / 1_000_000.0);
+        if (number >= 1_000) return String.format(java.util.Locale.ROOT, "%.1fK", number / 1_000.0);
+        return String.valueOf(number);
+    }
+
     /** The views of one row, for {@link #bindRow}. */
     protected static final class RowViews {
         public final View root;
