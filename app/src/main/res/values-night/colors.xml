@@ -21,6 +21,7 @@
     <color name="cash_card_background">#1A3A4A</color>
     <color name="cash_card_border">#2E5A6A</color>
     <color name="record_panel">#3B3D40</color>
+    <color name="record_panel_outline">#505357</color>
     <color name="cash_card_dark_background">#1A1A1A</color>
     <color name="text_secondary">#999999</color>
 	<color name="selected_card_background">#666666</color>

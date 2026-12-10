@@ -7,6 +7,13 @@
 
     <include layout="@layout/common_toolbar" />
 
+    <!-- Panel and tab row; draws one hairline around the panel and the
+         selected tab together. -->
+    <com.fc.freer.listing.PanelTabsLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
     <!-- The selected tab's panel: list, search and sorts. The selected tab's
          indicator is filled with the same colour, so the tab joins this panel
          and moves to whichever tab is selected. -->
@@ -182,6 +189,7 @@
         app:tabRippleColor="@null"
         app:tabSelectedTextColor="@color/primary"
         app:tabTextColor="@color/text_secondary" />
+    </com.fc.freer.listing.PanelTabsLayout>
 
     <LinearLayout
         android:id="@+id/record_bottom_bar"
