@@ -1721,7 +1721,7 @@
     <string name="work_no_app">手机上没有能打开它的应用。</string>
     <string name="work_tab_following">关注</string>
     <string name="work_tab_drafts">草稿</string>
-    <string name="work_empty_following">还没有你关注的人发布的作品。在联系人中打开“关注”，他们的作品就会出现在这里：新的和有变化的标为未读，排在最前。</string>
+    <string name="work_empty_following">还没有你关注的人发布的作品。你关注的联系人作品就会出现在这里：新的和有变化的标为未读，排在最前。</string>
     <string name="work_empty_drafts">没有草稿。填好作品后点保存，即可不花费任何费用地留在这里。草稿只存在于这台手机上——没有上传，也没有刻写——发布之前都可以修改。长按可丢弃。</string>
     <string name="work_following_failed">无法从链上读取你关注的人的作品。显示的是已保存的内容；下拉重试。</string>
     <string name="work_mark_all_read">全部标为已读</string>
