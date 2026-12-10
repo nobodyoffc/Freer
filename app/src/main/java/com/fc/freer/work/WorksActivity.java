@@ -459,15 +459,14 @@ public class WorksActivity extends RecordListActivity<WorksActivity.Row> {
         if (kind.hasType() && work.getType() != null && !work.getType().isEmpty()) {
             line.append(work.getType()).append(" · ");
         }
-        // CDD and rating, as on a Construct (protocol) card; a draft has neither yet.
-        if (row.draft == null) {
-            line.append(getString(R.string.sort_cdd)).append(' ').append(formatNumber(work.gettCdd()));
-            Float rate = work.gettRate();
-            line.append(String.format(Locale.ROOT, " · ★%.1f · ", rate == null ? 0f : rate));
-        }
         if (row.draft == null) {
             if (work.getVer() != null) line.append("v").append(work.getVer()).append(" · ");
             line.append(shortId(work.getId()));
+            // CDD and rating last, as on a Construct (protocol) card: the line is one line cut in
+            // the middle, so the end is what always shows. A draft has neither yet.
+            line.append(" · ").append(getString(R.string.sort_cdd)).append(' ').append(formatNumber(work.gettCdd()));
+            Float rate = work.gettRate();
+            line.append(String.format(Locale.ROOT, " · ★%.1f", rate == null ? 0f : rate));
         } else if (row.draft.getFileName() != null) {
             line.append(row.draft.getFileName());
         } else if (line.length() >= 3) {
