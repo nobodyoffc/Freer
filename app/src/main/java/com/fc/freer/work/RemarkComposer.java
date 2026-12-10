@@ -53,6 +53,8 @@ final class RemarkComposer {
     private final Button publishButton;
 
     private String onId;
+    /** What the indexer will give the remark being written: 1 on the target, parent's + 1 on a reply. */
+    private int depth = 1;
     private boolean posting;
 
     /**
@@ -99,11 +101,13 @@ final class RemarkComposer {
 
     /** Opens on the thread's own target. */
     void openOnRoot() {
+        depth = 1;
         open(rootId, null);
     }
 
     /** Opens as a reply to {@code parent}. */
     void openReply(Remark parent) {
+        depth = (parent.getDepth() != null ? parent.getDepth() : 1) + 1;
         open(parent.getId(), RemarkRows.title(activity, parent));
     }
 
@@ -123,6 +127,7 @@ final class RemarkComposer {
     void close() {
         root.setVisibility(View.GONE);
         onId = rootId;
+        depth = 1;
     }
 
     View view() {
@@ -187,6 +192,7 @@ final class RemarkComposer {
         }
         String sender = keyInfo.getId();
         String target = onId;
+        int level = depth;
         setPosting(true);
         new Thread(() -> {
             String did = null;
@@ -219,6 +225,7 @@ final class RemarkComposer {
                     remark.setLocas(finalLocas == null || finalLocas.isEmpty() ? null : finalLocas);
                     remark.setOnId(target);
                     remark.setRootId(rootId);
+                    remark.setDepth(level);
                     remark.setPublisher(sender);
                     remark.setBirthTime(System.currentTimeMillis() / 1000);
                     remark.setLastTxId(txId);
