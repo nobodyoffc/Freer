@@ -470,6 +470,7 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
      * Start the messaging service (after FUDP/FAPI are ready).
      */
     public void start(FudpNode fudpNode, FapiClient fapiClient) {
+        retireOtherLiveManager();
         this.fudpNode = fudpNode;
         if (mapPresence == null && fudpNode != null) {
             mapPresence = new MapPresence(fudpNode, () -> this.fapiClient);
@@ -851,10 +852,39 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
         return true;
     }
 
+    /** The one ImManager running in this process; null when none is. */
+    private static ImManager live;
+
+    /**
+     * Only one ImManager may run at a time. One is made wherever a Setting is asked for it
+     * (home, an IM screen, the top-up dialog), and reopening the vault loads a fresh Setting,
+     * so the last session's manager can be left unknown to everyone and still running. Its
+     * DOCK scheduler then polls with the old, closed FUDP connection, fails each time, and
+     * marks the Talk, Square and Team tiles failed until the new scheduler's next fetch
+     * clears them, over and over. Stop it here, whoever made it.
+     */
+    private void retireOtherLiveManager() {
+        ImManager previous;
+        synchronized (ImManager.class) {
+            previous = live;
+            live = this;
+        }
+        if (previous == null || previous == this) return;
+        TimberLogger.i(TAG, "Stopping an earlier ImManager still running for %s", previous.liveFid);
+        try {
+            previous.stop();
+        } catch (Exception e) {
+            TimberLogger.w(TAG, "Error stopping the earlier ImManager: %s", e.getMessage());
+        }
+    }
+
     /**
      * Stop the messaging service.
      */
     public void stop() {
+        synchronized (ImManager.class) {
+            if (live == this) live = null;
+        }
         if (dockScheduler != null) {
             dockScheduler.stop();
         }
