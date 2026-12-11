@@ -309,6 +309,17 @@ public class SearchFidsOnChainActivity extends BaseCryptoActivity {
             public void afterTextChanged(Editable s) {}
         });
 
+        // The field asks for a Search key (imeOptions="actionSearch"); without this
+        // listener pressing it only dismissed the keyboard.
+        fidSearchEditText.setOnEditorActionListener((v, actionId, event) -> {
+            boolean enter = event != null && event.getKeyCode() == android.view.KeyEvent.KEYCODE_ENTER
+                    && event.getAction() == android.view.KeyEvent.ACTION_DOWN;
+            if (actionId != android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH && !enter) return false;
+            hideKeyboard();
+            performSearch();
+            return true;
+        });
+
         fidSearchEditText.setOnFocusChangeListener((v, hasFocus) -> {
             if (!hasFocus) hideKeyboard();
         });
@@ -680,6 +691,12 @@ public class SearchFidsOnChainActivity extends BaseCryptoActivity {
 
     private void confirmSelection() {
         if (selectedKeyInfoList.isEmpty()) {
+            // Typed but never searched: look it up rather than refuse — a FID or a
+            // CID fragment alike goes through the chain search, never straight out.
+            if (!TextUtils.isEmpty(fidSearchEditText.getText().toString().trim())) {
+                performSearch();
+                return;
+            }
             ToastUtils.makeText(this, R.string.no_fid_selected);
             return;
         }
