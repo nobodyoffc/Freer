@@ -10,7 +10,6 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -56,6 +55,9 @@ public final class CallMedia {
     /** A frame's digest, and whether it was played or only held while its stream was paused. */
     private record Played(byte[] digest, long atMs, boolean heard) {}
 
+    /** A digest from an attestation that came before its frame. */
+    private record Attested(byte[] digest, long atMs) {}
+
     private static final class Peer {
         final String fid;
         final int ssrc;
@@ -64,6 +66,9 @@ public final class CallMedia {
         final Map<Integer, byte[]> keys = new HashMap<>();
         final ReplayWindow window = new ReplayWindow();
         final TreeMap<Long, Played> played = new TreeMap<>();
+        /** Digests from attestations that came before their frames: a frame packed or
+         *  delayed on the way can arrive after the attestation covering it (§5.1). */
+        final Map<Long, Attested> attested = new HashMap<>();
         boolean unverified;
         boolean paused;
 
@@ -282,8 +287,20 @@ public final class CallMedia {
         if (key == null) return null;
         byte[] payload = MediaFrame.open(key, datagram);
         if (payload == null || !p.window.accept(h.seq())) return null; // window only after authentication
-        // Paused: keep the digest for when an attestation comes, but play nothing (Decision 15).
-        if (!fromPeerConnection) p.played.put(h.seq(), new Played(Attestation.digest(datagram), nowMs, !p.paused));
+        if (!fromPeerConnection) {
+            byte[] digest = Attestation.digest(datagram);
+            Attested early = p.attested.remove(h.seq());
+            if (early != null) {
+                // Its attestation came first: checked now, never waited for.
+                if (!Arrays.equals(early.digest(), digest)) {
+                    unverified(p);
+                    return null;
+                }
+            } else {
+                // Paused: keep the digest for when an attestation comes, but play nothing (Decision 15).
+                p.played.put(h.seq(), new Played(digest, nowMs, !p.paused));
+            }
+        }
         if (p.paused) return null;
         return new EncodedFrame(h.ssrc(), h.seq(), h.timestamp(), h.level(),
                 (h.flags() & MediaFrame.FLAG_VAD) != 0, (h.flags() & MediaFrame.FLAG_DTX) != 0, payload);
@@ -316,15 +333,19 @@ public final class CallMedia {
     private synchronized void vouch(Attestation a, long nowMs) {
         Peer p = peers.get(a.ssrc());
         if (p == null || p.unverified) return;
-        for (Iterator<Map.Entry<Long, Played>> it = p.played.subMap(a.firstSeq(), true, a.lastSeq(), true)
-                .entrySet().iterator(); it.hasNext(); ) {
-            Map.Entry<Long, Played> e = it.next();
-            byte[] claimed = a.digests()[(int) (e.getKey() - a.firstSeq())];
-            if (!Arrays.equals(claimed, e.getValue().digest())) {
+        byte[][] digests = a.digests();
+        for (int i = 0; i < digests.length; i++) {
+            long seq = a.firstSeq() + i;
+            Played pl = p.played.get(seq);
+            if (pl == null) {
+                p.attested.put(seq, new Attested(digests[i], nowMs)); // its frame may still be on the way
+                continue;
+            }
+            if (!Arrays.equals(digests[i], pl.digest())) {
                 unverified(p);
                 return;
             }
-            it.remove(); // vouched for
+            p.played.remove(seq); // vouched for
         }
         // Everything overdue is now vouched for: the delay was the network's (Decision 15).
         if (p.paused && !overdue(p, nowMs)) {
@@ -351,6 +372,7 @@ public final class CallMedia {
             } else {
                 p.played.values().removeIf(pl -> nowMs - pl.atMs() > KEEP_PLAYED_MS);
             }
+            p.attested.values().removeIf(at -> nowMs - at.atMs() > KEEP_PLAYED_MS);
         }
     }
 
@@ -376,6 +398,7 @@ public final class CallMedia {
         p.unverified = true;
         p.paused = false;
         p.played.clear();
+        p.attested.clear();
         if (listener != null) listener.onUnverified(p.fid, p.ssrc);
     }
 

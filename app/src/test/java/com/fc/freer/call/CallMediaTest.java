@@ -187,6 +187,50 @@ public class CallMediaTest {
         assertNotNull("playing again", bob.media.open(alice.media.seal(frame(alice, 2), now), now));
     }
 
+    /** The relay packs frames for a few ms but passes attestations on at once, so a
+     *  frame can land after the attestation covering it. It must not pause the stream. */
+    @Test
+    public void aFrameArrivingAfterItsAttestationIsVouchedFor() {
+        List<String> paused = new ArrayList<>();
+        bob.media.setListener(new CallMedia.Listener() {
+            @Override
+            public void onUnverified(String fid, int ssrc) {
+                unverified.add(fid);
+            }
+
+            @Override
+            public void onPaused(String fid, int ssrc, boolean on) {
+                paused.add(fid + (on ? " paused" : " resumed"));
+            }
+        });
+        byte[] f0 = alice.media.seal(frame(alice, 0), now), f1 = alice.media.seal(frame(alice, 1), now);
+        now += 1_000;
+        List<byte[]> att = alice.media.takeAttestations(now);
+        assertNotNull(bob.media.open(f0, now));
+        for (byte[] a : att) bob.media.onAttestation(a, now);
+        assertNotNull("late, but its attestation already came", bob.media.open(f1, now + 30));
+        for (int i = 0; i < 10; i++) {
+            now += 1_000;
+            bob.media.tick(now);
+        }
+        assertTrue(paused.isEmpty());
+        assertTrue(unverified.isEmpty());
+        assertNotNull(bob.media.open(alice.media.seal(frame(alice, 2), now), now));
+    }
+
+    @Test
+    public void aForgedFrameArrivingAfterTheAttestationIsCaught() {
+        byte[] aliceKey = CallKeys.senderKey(secret, alice.fid, alice.ssrc, CallMedia.KEY_EPOCH);
+        byte[] forged = MediaFrame.seal(aliceKey, new MediaFrame.Header(MediaFrame.FLAG_VAD,
+                alice.ssrc ^ 0x5A5A5A5A, alice.ssrc, 1, 960, 20, 0), new byte[]{9, 9, 9});
+        assertNotNull(bob.media.open(alice.media.seal(frame(alice, 0), now), now));
+        alice.media.seal(frame(alice, 1), now); // Alice's real frame 1, lost on the way
+        now += 1_000;
+        for (byte[] a : alice.media.takeAttestations(now)) bob.media.onAttestation(a, now);
+        assertNull("it never plays", bob.media.open(forged, now));
+        assertEquals(List.of(alice.fid), unverified);
+    }
+
     @Test
     public void aMismatchWhilePausedStillSilencesForGood() {
         byte[] aliceKey = CallKeys.senderKey(secret, alice.fid, alice.ssrc, CallMedia.KEY_EPOCH);
