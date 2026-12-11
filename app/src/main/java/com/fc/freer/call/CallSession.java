@@ -78,6 +78,9 @@ public final class CallSession {
 
         /** No audio at all from the peer yet, well into the call; false once it comes. */
         void onPeerSilent(boolean silent);
+
+        /** The relay warned that the payer's balance is out (§7.5): it ends the call this many seconds on. */
+        void onBalanceLow(int graceSeconds);
     }
 
     private final Context context;
@@ -298,9 +301,20 @@ public final class CallSession {
                         }
                     }
                     case "kicked" -> {
-                        if (!worker.isShutdown()) worker.execute(() -> fail("removed by the relay: " + notice.get("reason")));
+                        // "balance": the caller's balance ran out (§7.5); only the caller's app offers a top-up.
+                        boolean unpaid = "balance".equals(notice.get("reason"));
+                        if (!worker.isShutdown()) worker.execute(() -> {
+                            if (unpaid) paymentRequired = true;
+                            fail(unpaid ? "the caller's balance on the relay ran out"
+                                    : "removed by the relay: " + notice.get("reason"));
+                        });
                     }
-                    case "balance" -> TimberLogger.w(TAG, "relay says the balance is low");
+                    case "balance" -> {
+                        // Only the payer hears it: the call ends after the grace unless paid.
+                        int grace = notice.get("graceSeconds") instanceof Number n ? n.intValue() : 60;
+                        step("the relay says my balance is out: " + grace + " s to pay");
+                        listener.onBalanceLow(grace);
+                    }
                     default -> { }
                 }
             }

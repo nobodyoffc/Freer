@@ -251,6 +251,13 @@ public final class VoiceService extends Service {
                 e.putBoolean(VoiceProtocol.ON, silent);
                 send(VoiceProtocol.EVT_CALL_PEER_SILENT, e);
             }
+
+            @Override
+            public void onBalanceLow(int graceSeconds) {
+                Bundle e = forCall(callId);
+                e.putInt(VoiceProtocol.GRACE_SECONDS, graceSeconds);
+                send(VoiceProtocol.EVT_CALL_BALANCE_LOW, e);
+            }
         });
         call = s;
         callEnding = false;

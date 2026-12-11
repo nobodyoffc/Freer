@@ -3176,6 +3176,8 @@
     <string name="call_peer_silent">No sound from %1$s yet. Their network may not be able to reach the call relay; they may need to switch to Wi-Fi or another network.</string>
     <string name="call_end_wrong_relay">They take calls only on their own CALL service.</string>
     <string name="call_top_up">Top up</string>
+    <string name="call_end_balance">Your balance at the call relay ran out. Top it up, then call again.</string>
+    <string name="call_balance_low">Your balance at the call relay is out. It ends the call in about %1$d seconds unless you top up.</string>
     <string name="call_top_up_confirm">The caller pays for a call. Your balance at their CALL service, %1$s, is too low. Pay it from your FID now? The amount is the service\'s usual purchase, within your recharge limit.</string>
     <string name="call_top_up_done">Paid. Call again once the payment is seen.</string>
     <string name="call_top_up_failed">Could not pay: %1$s</string>
@@ -3242,6 +3244,8 @@
     <string name="meeting_removed">The host removed you from the meeting.</string>
     <string name="meeting_no_key_asked">This device lacks the key the meeting uses. It has asked the owner for it; try again shortly.</string>
     <string name="meeting_balance">The host\'s balance at the relay has run out.</string>
+    <string name="meeting_balance_yours">Your balance at the call relay ran out. Top it up, then start the meeting again.</string>
+    <string name="meeting_balance_low">Your balance at the call relay is out. It ends the meeting for everyone in about %1$d seconds unless you top up.</string>
     <string name="meeting_failed">The meeting failed: %1$s</string>
     <string name="meeting_action_mute">Mute</string>
     <string name="meeting_action_lock_mute">Mute and lock</string>

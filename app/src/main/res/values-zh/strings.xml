@@ -3094,6 +3094,8 @@
     <string name="call_peer_silent">还没有收到 %1$s 的声音。对方的网络可能无法连接通话中继，需要切换到 Wi-Fi 或其他网络。</string>
     <string name="call_end_wrong_relay">对方只在自己的 CALL 服务上接听。</string>
     <string name="call_top_up">充值</string>
+    <string name="call_end_balance">你在通话中继上的余额已用完。请充值后重新呼叫。</string>
+    <string name="call_balance_low">你在通话中继上的余额已用完。如不充值，中继将在约 %1$d 秒后结束通话。</string>
     <string name="call_top_up_confirm">通话由呼叫方付费。你在对方 CALL 服务 %1$s 的余额不足。现在从你的 FID 支付吗？金额为该服务的常规购买额，不超过你的充值上限。</string>
     <string name="call_top_up_done">已支付。付款被确认后再呼叫。</string>
     <string name="call_top_up_failed">支付失败：%1$s</string>
@@ -3160,6 +3162,8 @@
     <string name="meeting_removed">主持人已将你移出会议。</string>
     <string name="meeting_no_key_asked">本设备缺少会议所用的密钥，已向群主请求，请稍后重试。</string>
     <string name="meeting_balance">主持人在中继的余额已用完。</string>
+    <string name="meeting_balance_yours">你在通话中继上的余额已用完。请充值后重新发起会议。</string>
+    <string name="meeting_balance_low">你在通话中继上的余额已用完。如不充值，中继将在约 %1$d 秒后为所有人结束会议。</string>
     <string name="meeting_failed">会议失败：%1$s</string>
     <string name="meeting_action_mute">静音</string>
     <string name="meeting_action_lock_mute">静音并锁定</string>

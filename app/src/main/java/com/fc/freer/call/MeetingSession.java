@@ -138,6 +138,8 @@ public final class MeetingSession {
     private volatile boolean selfMuted, handRaised;
     /** "host" or "locked" while the host has muted this device (§7.2). */
     private volatile String mutedByHost;
+    /** The relay warned that the payer's balance is out (§7.5): seconds until it removes everyone; 0 if not. */
+    private volatile int balanceLowGrace;
     private volatile long symkeyVersion;
     private volatile long rekeyTriedVersion = -1, rekeyTriedAtMs;
     /** A rekey's epoch, as the relay counts it, that we hold but do not send under yet (Decision 19); -1 if none. */
@@ -288,6 +290,11 @@ public final class MeetingSession {
     }
 
     /** "host", "locked" or null. */
+    /** Seconds until the relay ends the meeting for want of the payer's balance, or 0 if it has not warned. Only the payer is warned. */
+    public int balanceLowGrace() {
+        return balanceLowGrace;
+    }
+
     public String mutedByHost() {
         return mutedByHost;
     }
@@ -529,7 +536,12 @@ public final class MeetingSession {
                 submit(() -> finish(why, reason));
             }
             case "ended" -> submit(() -> finish(End.ENDED_BY_HOST, null));
-            case "balance" -> step("the relay says the host's balance is low");
+            case "balance" -> {
+                int grace = notice.get("graceSeconds") instanceof Number n ? n.intValue() : 60;
+                balanceLowGrace = grace;
+                step("the relay says my balance is out: " + grace + " s to pay");
+                listener.onChanged();
+            }
             default -> { }
         }
     }

@@ -43,6 +43,8 @@ final class VoiceProtocol {
     /** Once a second while a call runs: its path, RTT and mute. */
     static final int EVT_CALL_STATUS = 106;
     static final int EVT_CALL_PEER_SILENT = 107;
+    /** The relay warned that my balance there is out (§7.5), with {@link #GRACE_SECONDS}. */
+    static final int EVT_CALL_BALANCE_LOW = 108;
     static final int EVT_MEETING_JOINED = 110;
     /** A {@link MeetingView} of the running meeting. */
     static final int EVT_MEETING_VIEW = 111;
@@ -73,6 +75,7 @@ final class VoiceProtocol {
     static final String DETAIL = "detail";
     static final String PAYMENT_REQUIRED = "paymentRequired";
     static final String NETWORK_BLOCKED = "networkBlocked";
+    static final String GRACE_SECONDS = "graceSeconds";
     static final String FID = "fid";
     static final String DIRECT = "direct";
     static final String RTT_MS = "rttMs";

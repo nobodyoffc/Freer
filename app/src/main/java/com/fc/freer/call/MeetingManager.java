@@ -144,6 +144,8 @@ public final class MeetingManager {
     private final VoiceClient voice;
     private boolean endForAllRequested;
     private String endReason;
+    /** The meeting ended for want of my balance at its relay, and I pay for it (§7.5): the screen offers a top-up. */
+    private boolean unpaid;
     private volatile boolean speaker = true; // a meeting is usually on the speaker
     /** The meeting's Room or Team name, looked up once off the main thread. */
     private volatile String entityName;
@@ -244,6 +246,29 @@ public final class MeetingManager {
         return endReason;
     }
 
+    /** Whether this FID pays the meeting's relay: whoever created it, even after handing the host role on (§7.5). */
+    private boolean paying(MeetingBoard.Meeting m) {
+        return m != null && m.hostFid != null && m.hostFid.equals(myFid) && m.relay != null;
+    }
+
+    /**
+     * Whether to offer a top-up at the meeting's relay: it ended for want of my balance,
+     * or the relay warns that my balance is out and it will end soon (§7.5).
+     */
+    public boolean topUpDue() {
+        MeetingBoard.Meeting m = meeting;
+        if (!paying(m)) return false;
+        if (phase == Phase.ENDED) return unpaid;
+        MeetingView v = session();
+        return isActive() && v != null && v.balanceLowGrace() > 0;
+    }
+
+    /** The SID of the meeting's relay, for a top-up; null when its home names it by address. */
+    public String topUpSid() {
+        MeetingBoard.Meeting m = meeting;
+        return m == null || m.relay == null ? null : m.relay.sid();
+    }
+
     /** The meeting ringing this device, or null. */
     public MeetingBoard.Meeting ringing() {
         return ringing;
@@ -296,6 +321,7 @@ public final class MeetingManager {
         }
         phase = Phase.CONNECTING;
         endReason = null;
+        unpaid = false;
         notifyUi();
         Hooks h = hooks;
         background.execute(() -> {
@@ -552,6 +578,7 @@ public final class MeetingManager {
         phase = Phase.CONNECTING;
         stopRinging(); // after the phase: a ring answered turns into the meeting, not into nothing
         endReason = null;
+        unpaid = false;
         endForAllRequested = false;
         Hooks h = hooks;
         // The join's transport key and its delegation are made here, where the identity's key is (§11.3).
@@ -739,13 +766,14 @@ public final class MeetingManager {
         if (hooks != null) hooks.meetingDocks(null, null);
         CallService.stop(context);
         phase = Phase.ENDED;
+        unpaid = why == MeetingSession.End.BALANCE && paying(m);
         endReason = switch (why) {
             case LEFT -> context.getString(R.string.meeting_left);
             case ENDED_BY_HOST -> context.getString(R.string.meeting_is_over);
             case GONE -> context.getString(R.string.meeting_is_over);
             case KICKED -> context.getString(R.string.meeting_removed);
             case NO_KEY -> context.getString(R.string.meeting_no_key_asked);
-            case BALANCE -> context.getString(R.string.meeting_balance);
+            case BALANCE -> context.getString(unpaid ? R.string.meeting_balance_yours : R.string.meeting_balance);
             case FAILED -> context.getString(R.string.meeting_failed, detail == null ? "" : detail);
         };
         notifyUi();

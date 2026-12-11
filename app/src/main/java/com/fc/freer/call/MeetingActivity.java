@@ -55,7 +55,7 @@ public class MeetingActivity extends AppCompatActivity implements MeetingManager
     private final Runnable tick = this::render;
     private TextView title, status, path, warning;
     private CheckBox mute, speaker, hand;
-    private Button leave, endForAll, join, decline;
+    private Button leave, endForAll, join, decline, topUp;
     private TextView invite;
     private View toggles;
     private final ParticipantAdapter adapter = new ParticipantAdapter();
@@ -83,6 +83,10 @@ public class MeetingActivity extends AppCompatActivity implements MeetingManager
         endForAll = findViewById(R.id.meetingEndForAll);
         join = findViewById(R.id.meetingJoin);
         decline = findViewById(R.id.meetingDecline);
+        topUp = findViewById(R.id.meetingTopUp);
+        // The FID that created the meeting pays its relay (§7.5); the amount dialog, then the Send TX page.
+        topUp.setOnClickListener(v -> com.fc.freer.data.ServiceTopUp.start(this, meetings.topUpSid(),
+                getString(R.string.server_setup_call_label)));
         join.setOnClickListener(v -> meetings.answerRing(error -> {
             if (error != null) Toast.makeText(this, error, Toast.LENGTH_LONG).show();
         }));
@@ -169,6 +173,7 @@ public class MeetingActivity extends AppCompatActivity implements MeetingManager
             renderHost(ringing.hostFid);
             path.setText("");
             warning.setVisibility(View.GONE);
+            topUp.setVisibility(View.GONE);
             toggles.setVisibility(View.GONE);
             endForAll.setVisibility(View.GONE);
             invite.setVisibility(View.GONE);
@@ -206,11 +211,15 @@ public class MeetingActivity extends AppCompatActivity implements MeetingManager
         path.setText(relay == null ? "" : rtt >= 0 ? getString(R.string.call_relayed_via_rtt, relay, rtt)
                 : getString(R.string.call_relayed_via, relay));
 
-        List<String> unverified = s == null ? List.of() : s.unverifiedFids();
-        warning.setVisibility(unverified.isEmpty() ? View.GONE : View.VISIBLE);
-        if (!unverified.isEmpty()) warning.setText(getString(R.string.meeting_unverified_warning, displayName(unverified.get(0))));
-
         boolean live = meetings.isActive();
+        boolean topUpDue = meetings.topUpDue();
+        boolean balanceLow = live && topUpDue;
+        List<String> unverified = s == null ? List.of() : s.unverifiedFids();
+        warning.setVisibility(unverified.isEmpty() && !balanceLow ? View.GONE : View.VISIBLE);
+        if (balanceLow) warning.setText(getString(R.string.meeting_balance_low, s.balanceLowGrace()));
+        else if (!unverified.isEmpty()) warning.setText(getString(R.string.meeting_unverified_warning, displayName(unverified.get(0))));
+        topUp.setVisibility(topUpDue ? View.VISIBLE : View.GONE);
+
         toggles.setVisibility(live ? View.VISIBLE : View.GONE);
         mute.setChecked(s != null && s.isMuted());
         // A locked mute is the host's to lift (§7.2).
@@ -224,7 +233,8 @@ public class MeetingActivity extends AppCompatActivity implements MeetingManager
         leave.setText(live ? R.string.meeting_leave : R.string.call_close);
 
         adapter.show(s, people);
-        if (!live && phase == MeetingManager.Phase.ENDED) handler.postDelayed(this::finish, CLOSE_AFTER_END_MS);
+        // Ended for want of my balance: stays up, so the top-up can be made.
+        if (!live && phase == MeetingManager.Phase.ENDED && !topUpDue) handler.postDelayed(this::finish, CLOSE_AFTER_END_MS);
     }
 
     /** The host's controls for one participant (§7.2). */

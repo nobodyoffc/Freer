@@ -32,6 +32,8 @@ public final class MeetingView {
     long rttMs = -1;
     String relayPubkey;
     String relaySid;
+    /** Seconds until the relay ends the meeting for want of my balance, or 0 if it has not warned (§7.5). */
+    int balanceLowGrace;
 
     /** The current state of {@code s}. */
     static MeetingView of(MeetingSession s) {
@@ -51,6 +53,7 @@ public final class MeetingView {
         v.rttMs = s.rttMs();
         v.relayPubkey = s.relayPubkey();
         v.relaySid = s.relaySid();
+        v.balanceLowGrace = s.balanceLowGrace();
         return v;
     }
 
@@ -131,5 +134,9 @@ public final class MeetingView {
 
     public String relaySid() {
         return relaySid;
+    }
+
+    public int balanceLowGrace() {
+        return balanceLowGrace;
     }
 }

@@ -79,6 +79,8 @@ public final class CallManager implements CallSignaller.Listener {
     private com.fc.freer.im.handler.P2pHandler.CallRelay placedVia;
     /** Set when my call failed for my balance at the callee's relay: the relay to top up. */
     private String topUpRelay;
+    /** The relay warned that my balance there is out: seconds until it ends the call; 0 when not warned. */
+    private int balanceLowGrace;
     private volatile boolean speaker; // read on the session thread when call audio starts
     private Ringtone ringtone;
     private CallRingWatch ringWatch;
@@ -163,14 +165,24 @@ public final class CallManager implements CallSignaller.Listener {
         }
     }
 
-    /** The relay to top up after a call failed for my balance there, or null. */
+    /**
+     * The relay to top up, or null: after my call failed for my balance there, or while the
+     * relay warns that my balance is out on a call I placed (§7.5).
+     */
     public String topUpRelay() {
-        return topUpRelay;
+        if (topUpRelay != null) return topUpRelay;
+        boolean live = phase == Phase.CALLING || phase == Phase.CONNECTING || phase == Phase.CONNECTED;
+        return live && balanceLowGrace > 0 && call != null && call.outgoing ? call.relayUrl : null;
     }
 
-    /** The SID of the relay to top up after a call failed for my balance there, or null. */
+    /** The SID of {@link #topUpRelay()}, or null. */
     public String topUpSid() {
-        return topUpRelay != null && placedVia != null ? placedVia.sid() : null;
+        return topUpRelay() != null && placedVia != null ? placedVia.sid() : null;
+    }
+
+    /** Seconds until the relay ends my call for want of balance, or 0 if it has not warned. */
+    public int balanceLowGrace() {
+        return balanceLowGrace;
     }
 
     public long connectedAtMs() {
@@ -490,6 +502,10 @@ public final class CallManager implements CallSignaller.Listener {
                 muted = e.getBoolean(VoiceProtocol.MUTED);
                 if (changed) notifyUi();
             }
+            case VoiceProtocol.EVT_CALL_BALANCE_LOW -> {
+                balanceLowGrace = e.getInt(VoiceProtocol.GRACE_SECONDS, 60);
+                notifyUi();
+            }
             case VoiceProtocol.EVT_CALL_PEER_SILENT -> {
                 peerSilent = e.getBoolean(VoiceProtocol.ON);
                 notifyUi();
@@ -504,12 +520,14 @@ public final class CallManager implements CallSignaller.Listener {
                     case FAILED -> {
                         paymentRequired = e.getBoolean(VoiceProtocol.PAYMENT_REQUIRED);
                         networkBlocked = e.getBoolean(VoiceProtocol.NETWORK_BLOCKED);
-                        if (paymentRequired) topUpRelay = c.relayUrl;
+                        // The caller pays (§7.5): the callee of an unpaid call has nothing to top up.
+                        if (paymentRequired && c.outgoing) topUpRelay = c.relayUrl;
                         String detail = e.getString(VoiceProtocol.DETAIL);
                         // The media path failed: end the call for the peer too.
                         hangup();
                         failed = true; // before finish(), whose redraw decides whether the screen stays
-                        finish(networkBlocked ? context.getString(R.string.call_end_network_blocked, relayHost())
+                        finish(topUpRelay != null ? context.getString(R.string.call_end_balance)
+                                : networkBlocked ? context.getString(R.string.call_end_network_blocked, relayHost())
                                 : context.getString(R.string.call_end_failed, detail));
                     }
                     default -> { }
@@ -549,6 +567,7 @@ public final class CallManager implements CallSignaller.Listener {
         peerSilent = false;
         placedVia = null;
         topUpRelay = null;
+        balanceLowGrace = 0;
     }
 
     private String describe(CallSignaller.End reason) {

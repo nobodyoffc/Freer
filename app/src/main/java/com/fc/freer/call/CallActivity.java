@@ -69,7 +69,7 @@ public class CallActivity extends AppCompatActivity implements CallManager.Liste
         toggles = findViewById(R.id.callToggles);
 
         answer.setOnClickListener(v -> {
-            if (calls.phase() == CallManager.Phase.ENDED && calls.topUpRelay() != null) {
+            if (calls.phase() != CallManager.Phase.RINGING_IN && calls.topUpRelay() != null) {
                 confirmTopUp(calls.topUpRelay());
                 return;
             }
@@ -146,14 +146,17 @@ public class CallActivity extends AppCompatActivity implements CallManager.Liste
 
         String unverified = calls.unverifiedFid();
         boolean silent = calls.peerSilent() && phase == CallManager.Phase.CONNECTED;
-        warning.setVisibility(unverified == null && !silent ? View.GONE : View.VISIBLE);
-        if (unverified != null) warning.setText(getString(R.string.call_unverified,
+        // The relay warned that my balance is out on a call I pay for (§7.5): the Top up button is up too.
+        boolean balanceLow = phase != CallManager.Phase.ENDED && calls.topUpRelay() != null;
+        warning.setVisibility(unverified == null && !silent && !balanceLow ? View.GONE : View.VISIBLE);
+        if (balanceLow) warning.setText(getString(R.string.call_balance_low, calls.balanceLowGrace()));
+        else if (unverified != null) warning.setText(getString(R.string.call_unverified,
                 com.fc.freer.contact.ContactLabel.paren(unverified, displayName(unverified))));
         else if (silent) warning.setText(getString(R.string.call_peer_silent, fid == null ? "" : displayName(fid)));
 
         boolean ringingIn = phase == CallManager.Phase.RINGING_IN;
         boolean live = phase == CallManager.Phase.CONNECTING || phase == CallManager.Phase.CONNECTED;
-        boolean topUp = phase == CallManager.Phase.ENDED && calls.topUpRelay() != null;
+        boolean topUp = !ringingIn && calls.topUpRelay() != null;
         answer.setText(topUp ? R.string.call_top_up : R.string.call_answer);
         answer.setVisibility(ringingIn || topUp ? View.VISIBLE : View.GONE);
         boolean over = phase == CallManager.Phase.ENDED || phase == CallManager.Phase.IDLE;
