@@ -179,13 +179,13 @@ public final class MeetingBoard {
     }
 
     /**
-     * A {@code MEETING_END}: from the host who started it, the meeting is over;
-     * from anyone else, only once the relay confirms it (§3.3).
+     * A {@code MEETING_END}: from the host who started it, the meeting is over; from anyone
+     * else, or marked {@code empty} (the last one out), only once the relay confirms it (§3.3, §8).
      */
     public synchronized Result onEnd(String entityId, String senderFid, MeetingSignal s) {
         Meeting m = s == null ? null : meetings.get(s.meetingId);
         if (m == null || m.ended || !m.entityId.equals(entityId)) return Result.UNCHANGED;
-        if (!m.hostFid.equals(senderFid)) return Result.CONFIRM;
+        if (!m.hostFid.equals(senderFid) || Boolean.TRUE.equals(s.empty)) return Result.CONFIRM;
         return markEnded(s.meetingId, s.duration == null ? 0 : s.duration) ? Result.UPDATED : Result.UNCHANGED;
     }
 

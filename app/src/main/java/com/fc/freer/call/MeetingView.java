@@ -21,6 +21,7 @@ public final class MeetingView {
     List<Integer> speaking = new ArrayList<>();
     List<Integer> paused = new ArrayList<>();
     List<String> unverifiedFids = new ArrayList<>();
+    List<String> removed = new ArrayList<>();
     String hostFid;
     boolean host;
     boolean selfMuted;
@@ -43,6 +44,7 @@ public final class MeetingView {
         v.speaking = new ArrayList<>(s.speaking());
         v.paused = new ArrayList<>(s.pausedSsrcs());
         v.unverifiedFids = s.unverifiedFids();
+        v.removed = new ArrayList<>(s.removed());
         v.hostFid = s.hostFid();
         v.host = s.isHost();
         v.selfMuted = s.isSelfMuted();
@@ -90,6 +92,11 @@ public final class MeetingView {
     /** FIDs whose audio could not be verified and is silenced for this join (§5.1). */
     public List<String> unverifiedFids() {
         return unverifiedFids;
+    }
+
+    /** FIDs the host removed and has not allowed back. */
+    public List<String> removed() {
+        return removed == null ? List.of() : new ArrayList<>(removed);
     }
 
     public String hostFid() {

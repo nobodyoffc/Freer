@@ -4185,6 +4185,20 @@ public class ChatActivity extends BaseCryptoActivity
                 }
             });
 
+    /** While this chat is shown, its cards that still look live check their relay now and then (§8). */
+    private final Runnable recheckMeetingCards = new Runnable() {
+        @Override
+        public void run() {
+            com.fc.freer.call.MeetingManager mm = com.fc.freer.call.MeetingManager.getInstance(ChatActivity.this);
+            com.fc.freer.call.MeetingBoard board = mm.board();
+            if (board != null && targetId != null) {
+                for (com.fc.freer.call.MeetingBoard.Meeting m : board.open(targetId)) mm.recheckCard(m.meetingId);
+            }
+            mainHandlerForMeetings.postDelayed(this, 60_000);
+        }
+    };
+    private final android.os.Handler mainHandlerForMeetings = new android.os.Handler(android.os.Looper.getMainLooper());
+
     private final com.fc.freer.call.MeetingManager.CardListener meetingCards = () -> {
         if (adapter != null) adapter.notifyDataSetChanged(); // a card opened or ended
     };
@@ -4361,6 +4375,8 @@ public class ChatActivity extends BaseCryptoActivity
 
         com.fc.freer.call.MeetingManager.getInstance(this).addCardListener(meetingCards);
         catchUpMeetingCards();
+        mainHandlerForMeetings.removeCallbacks(recheckMeetingCards);
+        mainHandlerForMeetings.post(recheckMeetingCards);
         if (imManager != null) {
             imManager.addListener(this);
             imManager.setActiveChatDock(imType, targetId);
@@ -4401,6 +4417,7 @@ public class ChatActivity extends BaseCryptoActivity
         if (isRecording) cancelRecording();
         if (voicePlayer != null) voicePlayer.stop();
         com.fc.freer.call.MeetingManager.getInstance(this).removeCardListener(meetingCards);
+        mainHandlerForMeetings.removeCallbacks(recheckMeetingCards);
         dockHandler.removeCallbacks(dockCheck);
         dockCheckPending = false;
         if (imManager != null) {

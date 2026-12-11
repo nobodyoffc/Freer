@@ -53,6 +53,11 @@ public final class MeetingSignal {
     public String entityType;
     /** MEETING_INVITE: the meeting's key, 32 bytes hex. Only ever inside a message sealed to one invitee. */
     public String key;
+    /**
+     * MEETING_END from the last one out, not from the host ending it: the meeting is empty and the
+     * relay closes it in a minute unless someone comes back. Always only a hint (FIMP5 §8).
+     */
+    public Boolean empty;
 
     public static MeetingSignal start(String meetingId, CallSignal.Relay relay, byte[] nonce, long symkeyVersion,
                                       byte[] authPub, long keyEpoch, String title, long startedMs) {

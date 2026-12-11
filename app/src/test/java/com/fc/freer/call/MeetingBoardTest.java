@@ -68,6 +68,11 @@ public class MeetingBoardTest {
         assertEquals("another member's end is only a hint", MeetingBoard.Result.CONFIRM,
                 board.onEnd(TEAM, "FOther", MeetingSignal.end(ID, 5_000)));
         assertFalse(board.isEnded(ID));
+        // The host leaving last says the meeting is empty: only a hint, someone may come back (§8).
+        MeetingSignal empty = MeetingSignal.end(ID, 5_000);
+        empty.empty = true;
+        assertEquals(MeetingBoard.Result.CONFIRM, board.onEnd(TEAM, "FHost", MeetingSignal.fromJson(empty.toJson())));
+        assertFalse(board.isEnded(ID));
         assertEquals(MeetingBoard.Result.UPDATED, board.onEnd(TEAM, "FHost", MeetingSignal.end(ID, 65_000)));
         assertTrue(board.isEnded(ID));
         assertEquals(65_000, board.get(ID).duration);

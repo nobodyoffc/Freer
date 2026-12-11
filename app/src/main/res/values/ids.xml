@@ -2,4 +2,6 @@
 <resources>
     <item name="scan_button_tag" type="id"/>
     <item name="menu_test" type="id"/>
+    <item name="meetingChipClock" type="id"/>
+    <item name="meetingChipMic" type="id"/>
 </resources> 

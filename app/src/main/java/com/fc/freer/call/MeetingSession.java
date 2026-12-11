@@ -134,6 +134,8 @@ public final class MeetingSession {
     private volatile com.fc.freer.call.engine.Apm apm;
     private volatile List<Participant> participants = List.of();
     private volatile String hostFid;
+    /** FIDs the host removed and has not allowed back (FAPI16 §4.6). */
+    private volatile List<String> removed = List.of();
     private volatile int routeId;
     private volatile boolean selfMuted, handRaised;
     /** "host" or "locked" while the host has muted this device (§7.2). */
@@ -275,6 +277,11 @@ public final class MeetingSession {
 
     public boolean isHost() {
         return myFid.equals(hostFid);
+    }
+
+    /** FIDs the host removed and has not allowed back: the host's screen offers "Allow back". */
+    public List<String> removed() {
+        return removed;
     }
 
     public String hostFid() {
@@ -555,6 +562,11 @@ public final class MeetingSession {
     private void onRoster(Map<String, Object> roster) {
         CallMedia m = media;
         if (roster.get("host") instanceof String h) hostFid = h;
+        if (roster.get("removed") instanceof List<?> r) {
+            List<String> fids = new ArrayList<>();
+            for (Object o : r) if (o instanceof String f) fids.add(f);
+            removed = List.copyOf(fids);
+        }
         List<Participant> list = new ArrayList<>();
         Set<Integer> present = new HashSet<>();
         long nowSec = System.currentTimeMillis() / 1000;

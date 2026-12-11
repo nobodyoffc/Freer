@@ -522,6 +522,48 @@ public final class MeetingManager {
         }, CONFIRM_END_AFTER_MS, TimeUnit.MILLISECONDS);
     }
 
+    /** Post MEETING_END where the meeting's card is: the chat, or each invitee (§8). */
+    private void announceEnd(MeetingBoard.Meeting m, long duration, boolean empty) {
+        if (hooks == null) return;
+        MeetingSignal end = MeetingSignal.end(m.meetingId, duration);
+        if (empty) end.empty = true;
+        if (m.invited) {
+            end.entityId = m.entityId;
+            end.entityType = m.entityType;
+            for (String fid : m.invitees) hooks.sendDirect(fid, end);
+        } else {
+            hooks.post(m.entityType, m.entityId, end);
+        }
+    }
+
+    /** A card that still looks live asks its relay at most this often. */
+    private static final long RECHECK_EVERY_MS = 300_000;
+    private final Map<String, Long> lastRecheck = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * A card still shown as running asks its relay, at most every few minutes, whether the
+     * meeting is open, and closes if not (§8): the last one out may have crashed or gone offline.
+     */
+    public void recheckCard(String meetingId) {
+        MeetingBoard b = board;
+        MeetingBoard.Meeting m = b == null || meetingId == null ? null : b.get(meetingId);
+        if (m == null || m.ended || m.relay == null) return;
+        if (sessionMeetingId != null && sessionMeetingId.equals(meetingId)) return;
+        long now = System.currentTimeMillis();
+        if (now - m.started < 90_000) return;
+        Long last = lastRecheck.get(meetingId);
+        if (last != null && now - last < RECHECK_EVERY_MS) return;
+        lastRecheck.put(meetingId, now);
+        later.execute(() -> {
+            if (Boolean.FALSE.equals(probeOpen(m)) && b.markEnded(meetingId, 0)) {
+                main.post(() -> {
+                    stopRingingFor(meetingId);
+                    notifyCards();
+                });
+            }
+        });
+    }
+
     /** {@code call.info} on a throwaway key (§7.2). @return open, or null if the relay could not be asked */
     private Boolean probeOpen(MeetingBoard.Meeting m) {
         byte[] key = new byte[32];
@@ -746,18 +788,16 @@ public final class MeetingManager {
         if (why == MeetingSession.End.ENDED_BY_HOST || why == MeetingSession.End.GONE) {
             if (b != null) b.markEnded(m.meetingId, duration);
             // The host who closed it says so in the chat; members learn it from there (§8).
-            if (endForAllRequested && hooks != null) {
-                if (m.invited) {
-                    MeetingSignal end = MeetingSignal.end(m.meetingId, duration);
-                    end.entityId = m.entityId;
-                    end.entityType = m.entityType;
-                    for (String fid : m.invitees) hooks.sendDirect(fid, end);
-                } else {
-                    hooks.post(m.entityType, m.entityId, MeetingSignal.end(m.meetingId, duration));
-                }
-            }
+            if (endForAllRequested) announceEnd(m, duration, false);
             if (m.invited && hooks != null) hooks.forgetKey(m.meetingId); // over: its key has no further use
             notifyCards();
+        }
+        if (why == MeetingSession.End.LEFT && v != null && v.joinedAtMs() > 0
+                && v.participants().stream().noneMatch(p -> !p.me())) {
+            // The last one out: the relay closes the empty meeting in a minute. Only a hint, as
+            // someone may still come back: members, and this device, ask the relay then (§8).
+            announceEnd(m, duration, true);
+            confirmEndLater(m.meetingId);
         }
         sessionMeetingId = null;
         sessionSecrets = null;

@@ -13,13 +13,32 @@
         android:paddingHorizontal="16dp"
         android:paddingTop="12dp">
 
-        <TextView
-            android:id="@+id/meetingTitle"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="@color/text"
-            android:textSize="20sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/meetingTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textColor="@color/text"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+
+            <!-- Shrinks the meeting to a chip over the app's other screens -->
+            <ImageButton
+                android:id="@+id/meetingMinimize"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/meeting_minimize"
+                android:src="@drawable/ic_minimize"
+                android:tooltipText="@string/meeting_minimize"
+                android:visibility="gone" />
+        </LinearLayout>
 
         <!-- Who started a ringing meeting; gone once in it -->
         <LinearLayout
@@ -149,16 +168,44 @@
             android:text="@string/meeting_hand" />
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/meetingInvite"
+    <!-- The host's: invite more chosen people, mute everyone else -->
+    <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center_horizontal"
-        android:background="?android:attr/selectableItemBackground"
-        android:padding="8dp"
-        android:text="@string/meeting_invite_people"
-        android:textColor="@color/text"
-        android:visibility="gone" />
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/meetingInvite"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="?android:attr/selectableItemBackground"
+            android:padding="8dp"
+            android:text="@string/meeting_invite_people"
+            android:textColor="@color/text"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/meetingMuteAll"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:background="?android:attr/selectableItemBackground"
+            android:padding="8dp"
+            android:text="@string/meeting_everyone_link"
+            android:textColor="@color/text"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/meetingRemoved"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:background="?android:attr/selectableItemBackground"
+            android:padding="8dp"
+            android:textColor="@color/text"
+            android:visibility="gone" />
+    </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"

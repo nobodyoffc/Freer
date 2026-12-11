@@ -111,6 +111,9 @@ public class FreerApplication extends Application {
         // No server is paid automatically: a low balance asks, and the top-up shows Send TX
         com.fc.freer.data.RechargeNotifier.install(this);
 
+        // A minimized meeting shows as a chip over the app's other screens
+        com.fc.freer.call.MeetingChip.install(this);
+
         // Initialize Hawk at the application level (kept for migration purposes)
         Hawk.init(this).build();
         

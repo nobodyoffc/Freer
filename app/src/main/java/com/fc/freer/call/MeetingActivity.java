@@ -56,6 +56,8 @@ public class MeetingActivity extends AppCompatActivity implements MeetingManager
     private TextView title, status, path, warning;
     private CheckBox mute, speaker, hand;
     private Button leave, endForAll, join, decline, topUp;
+    private TextView muteAll, removedLink;
+    private View minimize;
     private TextView invite;
     private View toggles;
     private final ParticipantAdapter adapter = new ParticipantAdapter();
@@ -96,6 +98,17 @@ public class MeetingActivity extends AppCompatActivity implements MeetingManager
         });
         toggles = findViewById(R.id.meetingToggles);
         invite = findViewById(R.id.meetingInvite);
+        muteAll = findViewById(R.id.meetingMuteAll);
+        // The host's mutes for everyone else at once (§7.2).
+        muteAll.setOnClickListener(v -> showEveryone());
+        removedLink = findViewById(R.id.meetingRemoved);
+        removedLink.setOnClickListener(v -> showRemoved());
+        minimize = findViewById(R.id.meetingMinimize);
+        minimize.setOnClickListener(v -> {
+            // The meeting runs on without this screen; MeetingChip brings it back.
+            Toast.makeText(this, R.string.meeting_minimized_hint, Toast.LENGTH_SHORT).show();
+            finish();
+        });
         invite.setOnClickListener(v -> {
             MeetingBoard.Meeting m = meetings.meeting();
             if (m == null) return;
@@ -126,6 +139,61 @@ public class MeetingActivity extends AppCompatActivity implements MeetingManager
         super.onStart();
         meetings.addListener(this);
         render();
+    }
+
+    /** What the host can do to everyone else at once; each item only when it would change someone. */
+    private void showEveryone() {
+        MeetingView s = meetings.session();
+        if (s == null) return;
+        List<MeetingSession.Participant> all = others(s);
+        List<String> labels = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+        if (all.stream().anyMatch(p -> p.mutedByHost() == null)) {
+            labels.add(getString(R.string.meeting_mute_all));
+            actions.add(() -> { for (MeetingSession.Participant p : all) if (p.mutedByHost() == null) control("mute", p.ssrc()); });
+        }
+        if (all.stream().anyMatch(p -> !"locked".equals(p.mutedByHost()))) {
+            labels.add(getString(R.string.meeting_lock_all));
+            actions.add(() -> { for (MeetingSession.Participant p : all) if (!"locked".equals(p.mutedByHost())) control("lockMute", p.ssrc()); });
+        }
+        if (all.stream().anyMatch(p -> "locked".equals(p.mutedByHost()))) {
+            // A plain mute over a locked one: still muted, but each may unmute themselves.
+            labels.add(getString(R.string.meeting_unlock_all));
+            actions.add(() -> { for (MeetingSession.Participant p : all) if ("locked".equals(p.mutedByHost())) control("mute", p.ssrc()); });
+        }
+        if (all.stream().anyMatch(p -> p.mutedByHost() != null)) {
+            labels.add(getString(R.string.meeting_unmute_all));
+            actions.add(() -> { for (MeetingSession.Participant p : all) if (p.mutedByHost() != null) control("unmute", p.ssrc()); });
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.meeting_everyone_else)
+                .setItems(labels.toArray(new String[0]), (d, which) -> actions.get(which).run())
+                .show();
+    }
+
+    /** Everyone but my own devices. */
+    private List<MeetingSession.Participant> others(MeetingView s) {
+        List<MeetingSession.Participant> out = new ArrayList<>();
+        String me = meetings.myFid();
+        for (MeetingSession.Participant p : s.participants()) if (!p.me() && !p.fid().equals(me)) out.add(p);
+        return out;
+    }
+
+    /** The people the host removed; picking one allows them back (FAPI16 §4.6). */
+    private void showRemoved() {
+        MeetingView s = meetings.session();
+        if (s == null || s.removed().isEmpty()) return;
+        List<String> fids = s.removed();
+        String[] names = new String[fids.size()];
+        for (int i = 0; i < names.length; i++) names[i] = displayName(fids.get(i));
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.meeting_removed_title)
+                .setItems(names, (d, which) -> new AlertDialog.Builder(this)
+                        .setMessage(getString(R.string.meeting_allow_back_confirm, names[which]))
+                        .setPositiveButton(R.string.meeting_allow_back, (d2, w) -> control("unban", fids.get(which)))
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show())
+                .show();
     }
 
     @Override
@@ -177,6 +245,9 @@ public class MeetingActivity extends AppCompatActivity implements MeetingManager
             toggles.setVisibility(View.GONE);
             endForAll.setVisibility(View.GONE);
             invite.setVisibility(View.GONE);
+            muteAll.setVisibility(View.GONE);
+            removedLink.setVisibility(View.GONE);
+            minimize.setVisibility(View.GONE);
             leave.setVisibility(View.GONE);
             adapter.show(null, List.of());
             shownRinging = true;
@@ -230,6 +301,11 @@ public class MeetingActivity extends AppCompatActivity implements MeetingManager
         MeetingBoard.Meeting meeting = meetings.meeting();
         // Only chosen people hold its key: the host brings in more by inviting them (Decision 20).
         invite.setVisibility(live && s != null && s.isHost() && meeting != null && meeting.invited ? View.VISIBLE : View.GONE);
+        muteAll.setVisibility(live && s != null && s.isHost() && !others(s).isEmpty() ? View.VISIBLE : View.GONE);
+        int removedCount = s == null ? 0 : s.removed().size();
+        removedLink.setVisibility(live && s != null && s.isHost() && removedCount > 0 ? View.VISIBLE : View.GONE);
+        if (removedCount > 0) removedLink.setText(getString(R.string.meeting_removed_link, removedCount));
+        minimize.setVisibility(live ? View.VISIBLE : View.GONE);
         leave.setText(live ? R.string.meeting_leave : R.string.call_close);
 
         adapter.show(s, people);
@@ -237,18 +313,39 @@ public class MeetingActivity extends AppCompatActivity implements MeetingManager
         if (!live && phase == MeetingManager.Phase.ENDED && !topUpDue) handler.postDelayed(this::finish, CLOSE_AFTER_END_MS);
     }
 
-    /** The host's controls for one participant (§7.2). */
+    /** What can be done with one participant: copy who they are; for the host, its controls too (§7.2). */
     private void showControls(MeetingSession.Participant p) {
         MeetingView s = meetings.session();
-        if (s == null || !s.isHost() || p.me()) return;
         List<String> labels = new ArrayList<>();
         List<Runnable> actions = new ArrayList<>();
+        String cid = cid(p.fid());
+        if (cid != null) {
+            labels.add(getString(R.string.meeting_copy_cid));
+            actions.add(() -> copy(cid));
+        }
+        labels.add(getString(R.string.copy_fid));
+        actions.add(() -> copy(p.fid()));
+        if (s == null || !s.isHost() || p.me()) {
+            new AlertDialog.Builder(this)
+                    .setTitle(displayName(p.fid()))
+                    .setItems(labels.toArray(new String[0]), (d, which) -> actions.get(which).run())
+                    .show();
+            return;
+        }
         if (p.mutedByHost() == null) {
             labels.add(getString(R.string.meeting_action_mute));
             actions.add(() -> control("mute", p.ssrc()));
             labels.add(getString(R.string.meeting_action_lock_mute));
             actions.add(() -> control("lockMute", p.ssrc()));
         } else {
+            if ("locked".equals(p.mutedByHost())) {
+                // Still muted, but they may unmute themselves.
+                labels.add(getString(R.string.meeting_action_unlock));
+                actions.add(() -> control("mute", p.ssrc()));
+            } else {
+                labels.add(getString(R.string.meeting_action_lock));
+                actions.add(() -> control("lockMute", p.ssrc()));
+            }
             labels.add(getString(R.string.meeting_action_unmute));
             actions.add(() -> control("unmute", p.ssrc()));
         }
@@ -355,17 +452,17 @@ public class MeetingActivity extends AppCompatActivity implements MeetingManager
             if (!p.verified()) h.badge(R.drawable.ic_error, 0, getString(R.string.meeting_not_verified));
             else if (paused.contains(p.ssrc())) h.badge(R.drawable.ic_paused, 0, getString(R.string.meeting_audio_paused));
 
-            // A tap on the CID or FID copies it.
-            h.name.setOnClickListener(v -> copy(cid != null ? cid : p.fid()));
-            h.fid.setOnClickListener(v -> copy(p.fid()));
-            View.OnLongClickListener controls = v -> {
+            // A tap on the avatar, the CID or the FID opens what can be done with this person;
+            // a long press too, as before.
+            View.OnClickListener open = v -> showControls(p);
+            View.OnLongClickListener openLong = v -> {
                 showControls(p);
                 return true;
             };
-            // The texts take taps now, so they pass on the row's long press.
-            h.itemView.setOnLongClickListener(controls);
-            h.name.setOnLongClickListener(controls);
-            h.fid.setOnLongClickListener(controls);
+            for (View v : new View[]{h.itemView, h.ring, h.name, h.fid}) {
+                v.setOnClickListener(open);
+                v.setOnLongClickListener(openLong);
+            }
         }
 
         private Bitmap avatar(String fid) {
