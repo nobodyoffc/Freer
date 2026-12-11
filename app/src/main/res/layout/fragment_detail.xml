@@ -51,6 +51,13 @@
             android:visibility="gone" />
 
         <ImageButton
+            android:id="@+id/btn_remark"
+            style="@style/ImageButtonStyle"
+            android:src="@drawable/ic_remark"
+            android:contentDescription="@string/remarks_title"
+            android:visibility="gone" />
+
+        <ImageButton
             android:id="@+id/btn_make_qr"
             style="@style/ImageButtonStyle"
             android:src="@drawable/ic_make_qr"

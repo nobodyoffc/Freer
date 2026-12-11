@@ -24,8 +24,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * A work's remarks, on their own page — reached from the work's card and its detail page.
- * The whole thread: the remarks on the work, the replies to those, and so on, read in one
+ * A record's remarks, on their own page — reached from the card and the detail page of a work,
+ * an App, a Service, a Protocol or a Code. The whole thread: the remarks on the record, the replies to those, and so on, read in one
  * search on the remarks' {@code rootId} and nested by their {@code onId}. Replies indent up to {@link RemarkRows#MAX_INDENT} levels; deeper ones stay at
  * that level and name the remark they answer.
  */
@@ -52,7 +52,7 @@ public class RemarkThreadActivity extends BaseCryptoActivity {
     private boolean failed;
     private int generation;
 
-    static void open(Context context, String targetId, String targetTitle, Remark replyTo) {
+    public static void open(Context context, String targetId, String targetTitle, Remark replyTo) {
         Intent intent = new Intent(context, RemarkThreadActivity.class);
         intent.putExtra(EXTRA_TARGET_ID, targetId);
         intent.putExtra(EXTRA_TARGET_TITLE, targetTitle);
@@ -173,7 +173,7 @@ public class RemarkThreadActivity extends BaseCryptoActivity {
         List<Remark> tops = new ArrayList<>();
         for (Remark remark : all) {
             String parent = remark.getOnId();
-            // A remark whose parent is not here (the work itself, or an id the index lacks) is a top.
+            // A remark whose parent is not here (the record itself, or an id the index lacks) is a top.
             if (parent == null || !ids.contains(parent) || parent.equals(remark.getId())) {
                 tops.add(remark);
             } else {

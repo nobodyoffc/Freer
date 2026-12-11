@@ -195,6 +195,15 @@ public class DetailFragment extends Fragment {
             }
         }
 
+        // Remarks (FEIP22) on an App, Service, Protocol or Code: anchored on its publish txid
+        View btnRemark = view.findViewById(R.id.btn_remark);
+        String remarkTarget = remarkTargetId();
+        if (btnRemark != null && remarkTarget != null) {
+            btnRemark.setVisibility(View.VISIBLE);
+            btnRemark.setOnClickListener(v -> com.fc.freer.work.RemarkThreadActivity.open(
+                    requireContext(), remarkTarget, remarkTargetTitle(remarkTarget), null));
+        }
+
         // Setup Make QR and Copy buttons for entity JSON
         View btnMakeQr = view.findViewById(R.id.btn_make_qr);
         View btnCopyJson = view.findViewById(R.id.btn_copy_json);
@@ -1440,6 +1449,27 @@ public class DetailFragment extends Fragment {
                 button.setVisibility(View.VISIBLE);
             });
         }).start();
+    }
+
+    /** The id a remark on this record anchors to, or null when it takes no remarks (or is a local draft). */
+    private String remarkTargetId() {
+        Boolean onChain;
+        if (currentEntity instanceof App) onChain = ((App) currentEntity).getOnChain();
+        else if (currentEntity instanceof Service) onChain = ((Service) currentEntity).getOnChain();
+        else if (currentEntity instanceof Protocol) onChain = ((Protocol) currentEntity).getOnChain();
+        else if (currentEntity instanceof Code) onChain = ((Code) currentEntity).getOnChain();
+        else return null;
+        String id = currentEntity.getId();
+        return id == null || id.isEmpty() || Boolean.FALSE.equals(onChain) ? null : id;
+    }
+
+    private String remarkTargetTitle(String id) {
+        String name = null;
+        if (currentEntity instanceof App) name = ((App) currentEntity).getStdName();
+        else if (currentEntity instanceof Service) name = ((Service) currentEntity).getStdName();
+        else if (currentEntity instanceof Protocol) name = ((Protocol) currentEntity).getName();
+        else if (currentEntity instanceof Code) name = ((Code) currentEntity).getName();
+        return name == null || name.isEmpty() ? id : name;
     }
 
     private boolean isRateableEntityType(Class<? extends FcEntity> entityClass) {

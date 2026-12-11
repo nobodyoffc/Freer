@@ -652,6 +652,12 @@ public abstract class ConstructActivity<T extends FcEntity> extends RecordListAc
         if (Boolean.TRUE.equals(onChain) || tab == REGISTRY || tab == MINE) {
             v.rate.setVisibility(View.VISIBLE);
             v.rate.setOnClickListener(x -> reloadLauncher.launch(rateIntent(r)));
+            // FEIP22: a remark anchors on the record's publish txid, which updates keep.
+            if (r.getId() != null && !Boolean.FALSE.equals(onChain)) {
+                v.remark.setVisibility(View.VISIBLE);
+                String title = name == null || name.isEmpty() ? shortId(r.getId()) : name;
+                v.remark.setOnClickListener(x -> com.fc.freer.work.RemarkThreadActivity.open(this, r.getId(), title, null));
+            }
         }
         boolean bookmark = row.favorite == null && tab != DRAFTS && tab != HIDDEN;
         FavoriteButtons.bind(v.favorite, bookmark ? favoriteKind() : null, r.getId(), onChain, r);

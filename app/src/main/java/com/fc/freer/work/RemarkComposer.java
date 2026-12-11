@@ -27,7 +27,7 @@ import java.util.List;
 import java.util.function.Predicate;
 
 /**
- * Writes one remark (FEIP22) on {@code onId}: a work, or another remark when it is a reply.
+ * Writes one remark (FEIP22) on {@code onId}: a work, an App, a Service, a Protocol or a Code, or another remark when it is a reply.
  * Its title and summary are carved; a longer text, when written, goes to DISK and the remark
  * names it by did. Bound to an included {@code layout/remark_composer}.
  */
