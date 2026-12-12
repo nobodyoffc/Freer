@@ -1035,6 +1035,50 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
     }
 
     /**
+     * "Delete for me": the row leaves its thread for good on this device. Others keep theirs.
+     *
+     * <p>A blank stub stays under the id, marked deleted, because a stored id is what turns
+     * away a re-delivery (a DOCK cursor reset, a history import, our own group echo); without
+     * it the message would come back. The stub has no words, data or earlier versions. One of
+     * ours still waiting to go out is taken off the queue: nobody has it yet.
+     */
+    public void deleteLocally(ImMessage message) {
+        if (message == null || message.getId() == null) return;
+        String id = message.getId();
+        if (message.isOutgoing(liveFid) && message.getStatus() == MessageStatus.PENDING) {
+            messageQueue.cancel(id);
+        }
+        executor.execute(() -> {
+            ImMessage stored = messagesDb.get(id);
+            if (stored != null) {
+                stored.setDeleted(true);
+                stored.setContent(null);
+                stored.setData(null);
+                stored.setBody(null);
+                stored.setEditHistory(null);
+                messagesDb.put(id, stored);
+            }
+            removeFromConversationIndex(message, id);
+        });
+    }
+
+    private boolean isLocallyDeleted(String id) {
+        ImMessage stored = id != null ? messagesDb.get(id) : null;
+        return stored != null && Boolean.TRUE.equals(stored.getDeleted());
+    }
+
+    private void removeFromConversationIndex(ImMessage message, String id) {
+        String partner = message.getType() == ImType.P2P
+                ? message.getConversationPartnerId(liveFid) : message.getTargetId();
+        String key = conversationIndexKey(message.getType(), partner);
+        if (!messagesDb.getListNames().contains(key)) return;
+        List<String> index = messagesDb.getAllFromList(key);
+        if (index == null) return;
+        int at = index.lastIndexOf(id);
+        if (at >= 0) messagesDb.removeFromList(key, at);
+    }
+
+    /**
      * Forget one of ours that never went out: off the queue, out of the store and out of its
      * thread's index, so it stays gone when the chat is opened again. Nobody received it, so
      * there is nothing to withdraw. Anything that is not our own failed message is left alone.
@@ -1046,14 +1090,7 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
         messageQueue.cancel(id);
         executor.execute(() -> {
             messagesDb.remove(id);
-            String partner = message.getType() == ImType.P2P
-                    ? message.getConversationPartnerId(liveFid) : message.getTargetId();
-            String key = conversationIndexKey(message.getType(), partner);
-            if (!messagesDb.getListNames().contains(key)) return;
-            List<String> index = messagesDb.getAllFromList(key);
-            if (index == null) return;
-            int at = index.lastIndexOf(id);
-            if (at >= 0) messagesDb.removeFromList(key, at);
+            removeFromConversationIndex(message, id);
         });
     }
 
@@ -2739,7 +2776,8 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
             if (message.getStatus() == null || message.getStatus() == MessageStatus.PENDING) {
                 message.setStatus(MessageStatus.SENT);
             }
-            messagesDb.put(message.getId(), message);
+            // Deleted here while it was going out: keep the blank stub, not the words.
+            if (!isLocallyDeleted(message.getId())) messagesDb.put(message.getId(), message);
             
             if (message.getType() == ImType.P2P && message.getDeliveryMethod() != null) {
                 String targetFid = message.getTargetId();
@@ -2770,7 +2808,7 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
 
         executor.execute(() -> {
             message.setStatus(MessageStatus.FAILED);
-            if (!isRoomControlType(message.getContentType())) {
+            if (!isRoomControlType(message.getContentType()) && !isLocallyDeleted(message.getId())) {
                 messagesDb.put(message.getId(), message);
             }
 
@@ -2821,7 +2859,9 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
     /** One stored message by id — a reply's quote whose original is not on screen. */
     public ImMessage getMessageById(String messageId) {
         if (messageId == null || messagesDb == null) return null;
-        return messagesDb.get(messageId);
+        ImMessage m = messagesDb.get(messageId);
+        // Deleted here: a quote of it reads as one whose original is not on this device.
+        return m != null && Boolean.TRUE.equals(m.getDeleted()) ? null : m;
     }
 
     public List<Conversation> getConversations() {
@@ -3677,6 +3717,8 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
         ImMessage original = messagesDb.get(originalId);
         boolean waitForText = op.getContentType() == ContentType.EDIT
                 && original != null && isUnopened(original);
+        // Deleted on this device: an edit must not bring its words back.
+        if (original != null && Boolean.TRUE.equals(original.getDeleted())) return;
         if (original == null || waitForText) {
             addToIdList(amendPendingKey(originalId), op.getId());
             TimberLogger.d(TAG, "Amendment %s waits for %s", op.getId(), originalId);

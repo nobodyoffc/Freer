@@ -2397,7 +2397,10 @@ public class ChatActivity extends BaseCryptoActivity
             }
             DialogUtils.show(new AlertDialog.Builder(this)
                     .setMessage(R.string.im_delete_for_me_confirm)
-                    .setPositiveButton(R.string.delete, (d, w) -> deleteMessageLocally(message))
+                    .setPositiveButton(R.string.delete, (d, w) -> {
+                        deleteMessageLocally(message);
+                        if (imManager != null) imManager.deleteLocally(message);
+                    })
                     .setNegativeButton(R.string.cancel, null));
         });
 
