@@ -1,7 +1,7 @@
 {
   "github": "nobodyoffc/Freer",
   "codes": [
-    { "name": "Freer for Android", "path": ".", "langs": ["Java", "Kotlin"],
+    { "name": "Freer for Android", "asset": "Freer-v*.zip", "path": ".", "langs": ["Java", "Kotlin"],
       "desc": "Freer for Android: wallet, identity, chat, calls and publishing on Freecash.",
       "protocols": ["FEIP0", "FIMP0", "FUDP0", "FAPI0", "FTSP0", "FVEP0"] }
   ],
