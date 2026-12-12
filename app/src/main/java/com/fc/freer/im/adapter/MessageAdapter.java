@@ -80,6 +80,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.MessageV
         /** The quote above a reply was tapped: show the message it quotes. */
         default void onQuoteClick(String messageId) {}
 
+        /** The red mark on one of ours that failed to send was tapped: offer Resend, Edit, Delete. */
+        default void onFailedMarkClick(ImMessage message, View anchorView) {}
+
         /** The quoted message when it is not among the rows on screen, from the store. */
         default ImMessage findQuoted(String messageId) { return null; }
     }
@@ -336,6 +339,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.MessageV
         private final TextView outgoingContent;
         private final TextView outgoingTime;
         private final ImageView statusIcon;
+        private final View outgoingStatusRow;
         private final FrameLayout incomingHatContainer;
         private final FrameLayout outgoingHatContainer;
         private final TextView incomingQuote;
@@ -361,6 +365,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.MessageV
             outgoingContent = itemView.findViewById(R.id.outgoing_content);
             outgoingTime = itemView.findViewById(R.id.outgoing_time);
             statusIcon = itemView.findViewById(R.id.status_icon);
+            outgoingStatusRow = itemView.findViewById(R.id.outgoing_status_row);
             incomingHatContainer = itemView.findViewById(R.id.incoming_hat_container);
             outgoingHatContainer = itemView.findViewById(R.id.outgoing_hat_container);
         }
@@ -521,6 +526,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.MessageV
                 outgoingTime.setText(time);
 
                 MessageStatus status = message.getStatus();
+                // The time and the mark together are the target: the mark alone is too small to hit.
+                if (status == MessageStatus.FAILED && listener != null) {
+                    outgoingStatusRow.setOnClickListener(v -> listener.onFailedMarkClick(message, v));
+                } else {
+                    outgoingStatusRow.setOnClickListener(null);
+                    outgoingStatusRow.setClickable(false);
+                }
                 if (status != null) {
                     statusIcon.setVisibility(View.VISIBLE);
                     switch (status) {

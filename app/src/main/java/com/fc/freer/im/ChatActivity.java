@@ -2309,6 +2309,12 @@ public class ChatActivity extends BaseCryptoActivity
                 popup.dismiss();
                 beginEdit(message);
             });
+        } else if (isOutgoing && isFailed && canEditUnsent(message)) {
+            editItem.setVisibility(View.VISIBLE);
+            editItem.setOnClickListener(v -> {
+                popup.dismiss();
+                editUnsent(message);
+            });
         } else {
             editItem.setVisibility(View.GONE);
         }
@@ -2384,6 +2390,11 @@ public class ChatActivity extends BaseCryptoActivity
 
         deleteItem.setOnClickListener(v -> {
             popup.dismiss();
+            // It never left this phone, so there is no one else to warn about.
+            if (isOutgoing && isFailed) {
+                discardUnsent(message);
+                return;
+            }
             DialogUtils.show(new AlertDialog.Builder(this)
                     .setMessage(R.string.im_delete_for_me_confirm)
                     .setPositiveButton(R.string.delete, (d, w) -> deleteMessageLocally(message))
@@ -2748,6 +2759,67 @@ public class ChatActivity extends BaseCryptoActivity
                 return;
             }
         }
+    }
+
+    @Override
+    public void onFailedMarkClick(ImMessage message, View anchorView) {
+        if (forwardPicks != null || message == null || !message.isOutgoing(liveFid)
+                || message.getStatus() != MessageStatus.FAILED) return;
+        android.widget.PopupMenu menu = new android.widget.PopupMenu(this, anchorView);
+        final int resend = 1, edit = 2, delete = 3;
+        menu.getMenu().add(0, resend, 0, R.string.resend);
+        if (canEditUnsent(message)) menu.getMenu().add(0, edit, 1, R.string.edit);
+        menu.getMenu().add(0, delete, 2, R.string.delete);
+        menu.setOnMenuItemClickListener(item -> {
+            switch (item.getItemId()) {
+                case resend -> resendMessage(message);
+                case edit -> editUnsent(message);
+                case delete -> discardUnsent(message);
+                default -> { return false; }
+            }
+            return true;
+        });
+        menu.show();
+    }
+
+    /** Only words can go back into the input box; a file or voice note can only be resent. */
+    private boolean canEditUnsent(ImMessage message) {
+        return message.getContentType() == ContentType.TEXT && message.getContent() != null
+                && !SealedRow.isPlaceholder(message.getContent())
+                && messageInput != null && messageInput.isEnabled();
+    }
+
+    /**
+     * Take a failed text back into the input box to change and send as a new message. The
+     * failed one goes: nobody received it, so it is not an edit of anything. A draft already
+     * typed stays, after the taken-back words; a reply is a reply again.
+     */
+    private void editUnsent(ImMessage message) {
+        if (!canEditUnsent(message)) return;
+        endEdit();
+        endReply();
+        String text = message.getContent();
+        String draft = messageInput.getText().toString();
+        String combined = draft.trim().isEmpty() ? text : text + "\n" + draft;
+        String replyTo = message.getReplyToId();
+        discardUnsent(message);
+        if (replyTo != null) {
+            for (ImMessage m : messages) {
+                if (replyTo.equals(m.getId())) {
+                    beginReply(m);
+                    break;
+                }
+            }
+        }
+        messageInput.setText(combined);
+        messageInput.setSelection(text.length());
+        showKeyboardOnInput();
+    }
+
+    /** Off the screen and out of the store: a failed message of ours, which nobody has. */
+    private void discardUnsent(ImMessage message) {
+        deleteMessageLocally(message);
+        if (imManager != null) imManager.discardUnsent(message);
     }
 
     private void resendMessage(ImMessage message) {

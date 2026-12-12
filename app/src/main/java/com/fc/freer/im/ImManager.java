@@ -1034,6 +1034,29 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
         messageQueue.retryNow(messageId);
     }
 
+    /**
+     * Forget one of ours that never went out: off the queue, out of the store and out of its
+     * thread's index, so it stays gone when the chat is opened again. Nobody received it, so
+     * there is nothing to withdraw. Anything that is not our own failed message is left alone.
+     */
+    public void discardUnsent(ImMessage message) {
+        if (message == null || message.getId() == null || !message.isOutgoing(liveFid)
+                || message.getStatus() != MessageStatus.FAILED) return;
+        String id = message.getId();
+        messageQueue.cancel(id);
+        executor.execute(() -> {
+            messagesDb.remove(id);
+            String partner = message.getType() == ImType.P2P
+                    ? message.getConversationPartnerId(liveFid) : message.getTargetId();
+            String key = conversationIndexKey(message.getType(), partner);
+            if (!messagesDb.getListNames().contains(key)) return;
+            List<String> index = messagesDb.getAllFromList(key);
+            if (index == null) return;
+            int at = index.lastIndexOf(id);
+            if (at >= 0) messagesDb.removeFromList(key, at);
+        });
+    }
+
     // ========== First-FCH Board ==========
 
     /** Result of posting a first-FCH request to the public nobody board. */
