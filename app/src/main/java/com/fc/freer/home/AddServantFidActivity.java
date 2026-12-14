@@ -124,6 +124,7 @@ public class AddServantFidActivity extends BaseCryptoActivity {
         refreshButton.setOnClickListener(v -> loadMyServants());
         confirmButton.setOnClickListener(v -> confirmAddServantFids());
         moreButton.setOnClickListener(v -> loadMoreServants());
+        findViewById(R.id.backButton).setOnClickListener(v -> finish());
         selectAllCheckbox.setOnCheckedChangeListener((buttonView, isChecked) -> onSelectAllChanged(isChecked));
         confirmButton.setEnabled(false);
         confirmButton.setAlpha(0.5f);
