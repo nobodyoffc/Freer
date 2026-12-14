@@ -706,6 +706,9 @@
     <string name="decrypt_servant_prikey">解密仆人私钥</string>
     <string name="prikey_from_master_record">从主控声明取私钥</string>
     <string name="servant_prikey_recovered">已恢复并保存仆人私钥</string>
+    <string name="fetch_servant_prikey_title">从链上获取私钥？</string>
+    <string name="fetch_servant_prikey_message">在链上查找主控 %1$s 对本FID的声明，并用主控的私钥解密出本FID的私钥？成功后本FID也会加入此密码下的主FID列表。</string>
+    <string name="servant_prikey_saved_as_main">私钥已保存，本FID已加入此密码下的主FID列表。</string>
     <string name="toast_recovered_prikey_mismatch">解密的私钥与该仆人FID不匹配</string>
     
     <!-- TxActivity strings -->
@@ -2634,6 +2637,7 @@
     <string name="toast_no_master_yet">尚无主控</string>
     <string name="toast_api_service_unavailable">API服务不可用</string>
     <string name="toast_no_master_announcement">未找到主控公告</string>
+    <string name="toast_master_declared_to_other">本FID声明的主控是 %1$s，不是 %2$s</string>
     <string name="toast_no_cipher_prikey">未找到私钥密文</string>
     <string name="toast_error_loading_master_announcement">加载主控公告出错：%1$s</string>
     <string name="toast_error_processing_master">处理主控出错：%1$s</string>

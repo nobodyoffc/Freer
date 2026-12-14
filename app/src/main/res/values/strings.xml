@@ -762,6 +762,9 @@
     <string name="decrypt_servant_prikey">Decrypt servant prikey</string>
     <string name="prikey_from_master_record">Prikey from master record</string>
     <string name="servant_prikey_recovered">Servant prikey recovered and saved</string>
+    <string name="fetch_servant_prikey_title">Fetch prikey from chain?</string>
+    <string name="fetch_servant_prikey_message">Find this FID\'s declaration by its master %1$s on the chain and decrypt its prikey with the master\'s key? It will also be added to the main FIDs of this password.</string>
+    <string name="servant_prikey_saved_as_main">Prikey saved. This FID is now also a main FID of this password.</string>
     <string name="toast_recovered_prikey_mismatch">Decrypted prikey does not match this servant FID</string>
     
     <!-- TxActivity strings -->
@@ -2720,6 +2723,7 @@
     <string name="toast_no_master_yet">No master yet</string>
     <string name="toast_api_service_unavailable">API service not available</string>
     <string name="toast_no_master_announcement">No master announcement found</string>
+    <string name="toast_master_declared_to_other">This FID declared %1$s as its master, not %2$s</string>
     <string name="toast_no_cipher_prikey">No cipher prikey found</string>
     <string name="toast_error_loading_master_announcement">Error loading master announcement: %1$s</string>
     <string name="toast_error_processing_master">Error processing master: %1$s</string>

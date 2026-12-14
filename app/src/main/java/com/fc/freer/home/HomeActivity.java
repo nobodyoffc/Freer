@@ -60,6 +60,9 @@ import com.fc.freer.im.PendingIssueManager;
 import com.fc.freer.ui.PopupMenuHelper;
 import com.fc.freer.ui.PersonPopupMenuHelper;
 import com.fc.freer.ui.RemindDialog;
+import com.fc.freer.ui.UserConfirmDialog;
+
+import java.util.HashMap;
 
 
 public class HomeActivity extends AppCompatActivity {
@@ -1162,14 +1165,66 @@ public class HomeActivity extends AppCompatActivity {
                             ToastUtils.showWarning(this, getString(R.string.multisign_data_not_found_for_fid, currentLiveFid));
                             TimberLogger.w(TAG, "Multisig not found for FID: %s", currentLiveFid);
                         }
+                    } else if (currentLiveFid != null) {
+                        KeyInfo liveKeyInfo = currentFidManager.getLiveKeyInfo();
+                        String master = liveKeyInfo == null ? null : liveKeyInfo.getMaster();
+                        // Only a servant (one with a master) can get its prikey back from the chain
+                        if (master != null && !master.trim().isEmpty()) {
+                            confirmFetchServantPrikey(currentLiveFid, master);
+                        }
                     }
-//                    else {
-//                        TimberLogger.d(TAG, "No prikey icon clicked!");
-//                        addPrikeyPopupMenuHelper.showAddPrikeyMenu(noPrikeyIconView);
-//                    }
                 }
             });
         }
+    }
+
+    /**
+     * Asks before fetching the live servant's prikey from its on-chain master declaration.
+     * The cipher there is decrypted with the master's prikey held in this vault; the servant
+     * then has its prikey on its home page and is also listed as a main FID of this password.
+     */
+    private void confirmFetchServantPrikey(String servantFid, String master) {
+        new UserConfirmDialog(this,
+                getString(R.string.fetch_servant_prikey_title),
+                getString(R.string.fetch_servant_prikey_message, master),
+                choice -> {
+                    if (choice != UserConfirmDialog.Choice.YES) return;
+                    FidManager fidManager = FidManager.getInstance();
+                    KeyInfo servantKeyInfo = fidManager == null ? null : fidManager.getLiveKeyInfo();
+                    if (servantKeyInfo == null || !servantFid.equals(servantKeyInfo.getId())) return;
+                    ServantPrikeyRecovery.recover(this, servantKeyInfo, this::saveRecoveredServant);
+                }).show();
+    }
+
+    private void saveRecoveredServant(KeyInfo servant) {
+        FidManager fidManager = FidManager.getInstance();
+        if (fidManager == null || !fidManager.updateKeyInfo(this, servant.getId(), servant)) {
+            ToastUtils.makeText(this, getString(R.string.toast_failed_save_prikey));
+            return;
+        }
+
+        // Also a main FID of this vault, so it can be chosen at login with the same password
+        boolean addedAsMain = false;
+        ConfigureManager configureManager = ConfigureManager.getInstance();
+        Configure configure = configureManager.getConfigure();
+        if (configure != null) {
+            if (configure.getMainCidInfoMap() == null) configure.setMainCidInfoMap(new HashMap<>());
+            KeyInfo existing = configure.getMainCidInfoMap().get(servant.getId());
+            if (existing == null || existing.getPrikeyCipher() == null
+                    || existing.getPrikeyCipher().trim().isEmpty()) {
+                // Own copy: the Setting's KeyInfo keeps changing at runtime
+                configure.getMainCidInfoMap().put(servant.getId(),
+                        KeyInfo.fromJson(servant.toJson(), KeyInfo.class));
+                addedAsMain = configureManager.storeConfigure(this, configure);
+            } else {
+                addedAsMain = true;
+            }
+        }
+
+        ToastUtils.makeText(this, getString(addedAsMain
+                ? R.string.servant_prikey_saved_as_main
+                : R.string.toast_prikey_saved));
+        refreshLiveFidCard();
     }
 
     private String formatBalance(double balance) {

@@ -462,6 +462,19 @@ public class FapiClient implements ApiClient {
         return null;
     }
 
+    /**
+     * Every master declaration (FEIP6, sn 6) signed by the servant, newest first, as the raw
+     * response: the caller can tell "none on chain" (404) from a failed request.
+     */
+    public FapiResponse masterDeclarations(String servantFid) {
+        Fcdsl fcdsl = new Fcdsl();
+        fcdsl.setEntity(IndicesNames.FREER_HISTORY);
+        fcdsl.addNewQuery().addNewTerms().addNewFields(FieldNames.SN).addNewValues("6");
+        fcdsl.addNewFilter().addNewTerms().addNewFields(FieldNames.SIGNER).addNewValues(servantFid);
+        fcdsl.addSort(FieldNames.HEIGHT, Values.DESC).addSort(FieldNames.INDEX, Values.DESC);
+        return search(fcdsl);
+    }
+
     public String getPubkey(String fid) {
         Fcdsl fcdsl = new Fcdsl();
         fcdsl.setEntity(FREER);
