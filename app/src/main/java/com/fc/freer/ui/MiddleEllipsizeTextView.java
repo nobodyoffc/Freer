@@ -6,6 +6,7 @@ import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.ReplacementSpan;
 import android.util.AttributeSet;
+import android.view.View.MeasureSpec;
 
 import androidx.appcompat.widget.AppCompatTextView;
 
@@ -20,6 +21,10 @@ public class MiddleEllipsizeTextView extends AppCompatTextView {
 
     private CharSequence fullText;
     private boolean cutting;
+    /** Width the parent last offered; -1 when it set no limit. */
+    private int availableWidth = -1;
+    /** availableWidth when the shown text was cut; -1 while the whole text is shown. */
+    private int cutForWidth = -1;
     private final Runnable fitRunnable = this::fit;
 
     public MiddleEllipsizeTextView(Context context) {
@@ -36,15 +41,18 @@ public class MiddleEllipsizeTextView extends AppCompatTextView {
 
     @Override
     public void setText(CharSequence text, BufferType type) {
-        if (!cutting) fullText = text;
+        if (!cutting) {
+            fullText = text;
+            cutForWidth = -1;
+        }
         super.setText(text, type);
     }
 
     @Override
-    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-        super.onSizeChanged(w, h, oldw, oldh);
-        // A wider view may fit more: start again from the whole text
-        if (w != oldw && fullText != null) setText(fullText);
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        availableWidth = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED
+                ? -1 : MeasureSpec.getSize(widthMeasureSpec);
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
     }
 
     @Override
@@ -56,6 +64,14 @@ public class MiddleEllipsizeTextView extends AppCompatTextView {
     }
 
     private void fit() {
+        // The room offered changed since the cut: start again from the whole text.
+        // Judged by the parent's offer, not our own width: under wrap_content the cut
+        // text is narrower than the whole, so our own width changing would undo every
+        // cut and the view would flip between the two forever.
+        if (cutForWidth != -1 && cutForWidth != availableWidth && fullText != null) {
+            setText(fullText);
+            return;
+        }
         Layout layout = getLayout();
         CharSequence shownText = getText();
         int maxLines = getMaxLines();
@@ -77,6 +93,7 @@ public class MiddleEllipsizeTextView extends AppCompatTextView {
 
         cutting = true;
         try {
+            cutForWidth = availableWidth;
             setText(cut);
         } finally {
             cutting = false;
