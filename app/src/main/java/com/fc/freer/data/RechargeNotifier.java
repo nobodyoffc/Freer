@@ -21,6 +21,9 @@ import com.fc.fc_ajdk.utils.TimberLogger;
 import com.fc.freer.FreerApplication;
 import com.fc.freer.MainActivity;
 import com.fc.freer.R;
+import com.fc.freer.im.ConnectionStatus;
+import com.fc.freer.manager.CashManager;
+import com.fc.freer.model.Setting;
 import com.fc.freer.initiate.SettingManager;
 import com.fc.freer.utils.ApiCenter;
 import com.fc.freer.utils.ServiceDetailHelper;
@@ -36,6 +39,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * notification, which opens the app to show that dialog. Its Top up opens the payment
  * ({@link ServiceTopUp}) over the page the user is on. Until then the server's paid
  * requests fail with 402.
+ * <p>
+ * Only a main FID that holds FCH is asked: a newcomer with none can't pay (the getting
+ * started card tells them how to get their first FCH), and its server balance starts at 0,
+ * at the threshold, so every new user would be asked at once. While the wallet is unknown
+ * (its cash sync not done this login, or another FID live) the ask waits.
  */
 public final class RechargeNotifier {
     private static final String CHANNEL = "server_balance";
@@ -65,6 +73,8 @@ public final class RechargeNotifier {
             @Override public void onActivitySaveInstanceState(Activity a, Bundle b) {}
             @Override public void onActivityDestroyed(Activity a) {}
         });
+        // An ask waiting on the cash sync shows when it ends.
+        ConnectionStatus.addListener(() -> main.post(() -> showPending(FreerApplication.getCurrentActivity())));
     }
 
     private static void ask(Context context, FapiClient client) {
@@ -76,10 +86,16 @@ public final class RechargeNotifier {
         String name = service != null && service.getStdName() != null && !service.getStdName().isEmpty()
                 ? service.getStdName() : sid.substring(0, Math.min(12, sid.length())) + "…";
         String who = role != null ? role + " · " + name : name;
+        Boolean hasFch = mainFidHasFch();
+        if (Boolean.FALSE.equals(hasFch)) {
+            TimberLogger.i("RechargeNotifier", "Not asking to top up %s: the main FID holds no FCH", who);
+            return;
+        }
         TimberLogger.i("RechargeNotifier", "Asking to top up %s", who);
 
         pending.put(sid, new Ask(sid, role, who));
-        postNotification(context, sid, who);
+        // Unknown wallet: no notification; the dialog shows once it is known to hold FCH.
+        if (hasFch != null) postNotification(context, sid, who);
         main.post(() -> showPending(FreerApplication.getCurrentActivity()));
     }
 
@@ -91,6 +107,16 @@ public final class RechargeNotifier {
         // Not over the login, nor over the Servers screen the dialog would open.
         if (activity instanceof MainActivity || activity instanceof ServerSetupActivity) return;
         if (SettingManager.getInstance().getCurrentSetting() == null) return;
+        Boolean hasFch = mainFidHasFch();
+        if (hasFch == null) return;
+        if (!hasFch) {
+            NotificationManager nm = (NotificationManager) activity.getSystemService(Context.NOTIFICATION_SERVICE);
+            for (String sid : pending.keySet()) {
+                pending.remove(sid);
+                if (nm != null) nm.cancel(CHANNEL, sid.hashCode());
+            }
+            return;
+        }
 
         Ask ask = pending.values().iterator().next();
         pending.remove(ask.sid());
@@ -110,6 +136,19 @@ public final class RechargeNotifier {
                     main.post(() -> showPending(FreerApplication.getCurrentActivity()));
                 })
                 .show();
+    }
+
+    /**
+     * Whether the main FID, the one that pays servers, holds any FCH. Null while unknown:
+     * another FID is live, or the main FID's cash sync has not ended well this login.
+     */
+    private static Boolean mainFidHasFch() {
+        Setting setting = SettingManager.getInstance().getCurrentSetting();
+        String mainFid = setting != null ? setting.getMainFid() : null;
+        CashManager cashManager = CashManager.getInstance();
+        if (mainFid == null || cashManager == null || !mainFid.equals(cashManager.getLiveFid())) return null;
+        if (cashManager.hasValidCashes()) return true;
+        return ConnectionStatus.forSync(ConnectionStatus.Sync.CASH) == ConnectionStatus.State.OK ? false : null;
     }
 
     /**
