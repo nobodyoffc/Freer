@@ -1,10 +1,14 @@
 package com.fc.freer.im;
 
+import com.fc.fc_ajdk.constants.Constants;
 import com.fc.fc_ajdk.data.fcData.ImMessage;
 import com.fc.fc_ajdk.data.fcData.ImMessageBody;
 import com.fc.fc_ajdk.utils.BytesUtils;
 import com.fc.fc_ajdk.utils.TimberLogger;
 import com.fc.freer.nobody.NobodyRegistry;
+
+import java.util.Collections;
+import java.util.Map;
 
 /**
  * The "first FCH" request board built on the well-known default nobody freer.
@@ -26,6 +30,20 @@ public final class NobodyBoard {
     /** Well-known default nobody freer. Its private key is public by design. */
     public static final String DEFAULT_NOBODY_FID = "FHG8DW2eHQ5wNAJQnLNKzYUSo2YKt7ffff";
     public static final String DEFAULT_NOBODY_PRIKEY = "d710ff828229c8fd9923407a5ebfb4a27a42504a1d69ae7ec95b9cc2c7073226";
+
+    /**
+     * SID of the DOCK the board lives on. FEIP0 rule 10 ignores every op a
+     * nobody signs, so the board can never declare a home on chain — and must
+     * not: anyone holds its key and could point it at their own server. The
+     * board's DOCK is therefore fixed here beside its FID and key; its URL still
+     * comes from the service's own chain record.
+     */
+    public static final String BOARD_DOCK_SID = "65c475ac49f3e69587da1bac4ba196c0aa7be99a8684a790505b92169beec9b3";
+
+    /** The board's home: only its DOCK. Never read the board's home from chain. */
+    public static Map<String, String> boardHome() {
+        return Collections.singletonMap(Constants.DOCK_NO1_NRC7, BOARD_DOCK_SID);
+    }
 
     /** Wire prefix of a templated first-FCH request: FIRST_FCH_REQUEST|fid|note */
     public static final String FIRST_FCH_REQUEST_PREFIX = "FIRST_FCH_REQUEST|";

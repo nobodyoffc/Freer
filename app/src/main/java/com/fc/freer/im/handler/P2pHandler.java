@@ -22,6 +22,7 @@ import com.fc.fc_ajdk.utils.Hex;
 import com.fc.fc_ajdk.utils.TimberLogger;
 import com.fc.freer.R;
 import com.fc.freer.im.MessageQueue.SendResult;
+import com.fc.freer.im.NobodyBoard;
 import com.fc.freer.initiate.SettingManager;
 import com.fc.freer.manager.FidManager;
 import com.fc.freer.model.Setting;
@@ -205,7 +206,7 @@ public class P2pHandler extends BaseHandler {
             // stored (possibly stale) TalkPartner home, the FID may have moved or
             // retired it. Refresh the freer once; if it now resolves a *different*
             // DOCK, persist the fresh home and retry against it before giving up.
-            if (fapiClient != null) {
+            if (fapiClient != null && !NobodyBoard.isDefaultNobody(targetFid)) {
                 Map<String, String> refreshed = freshHome;
                 if (refreshed == null) {
                     try {
@@ -317,6 +318,14 @@ public class P2pHandler extends BaseHandler {
         String targetRoadUrl = null;
         Map<String, String> recipientHome = null;
         Map<String, String> freshHome = null;
+        if (NobodyBoard.isDefaultNobody(targetFid)) {
+            // The board cannot hold a home on chain (a nobody signs nothing);
+            // its DOCK is fixed in the app. No ROAD: nobody is online as it.
+            Map<String, String> boardHome = NobodyBoard.boardHome();
+            String boardDock = fapiClient == null ? null
+                    : fapiClient.getHomeServiceResolver().resolveDockFromHome(boardHome, fapiClient);
+            return new RelayRoutes(boardDock, null, boardHome, null);
+        }
         TalkPartner partner = (talkPartnerProvider != null) ? talkPartnerProvider.getTalkPartner(targetFid) : null;
         if (partner != null && partner.getHome() != null && fapiClient != null) {
             recipientHome = partner.getHome();

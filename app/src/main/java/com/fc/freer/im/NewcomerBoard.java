@@ -395,11 +395,8 @@ public final class NewcomerBoard {
     private static FapiClient resolveBoardDockClient(FapiClient fapiClient) {
         if (fapiClient == null) return null;
 
-        Freer boardFreer = fapiClient.getFreer(NobodyBoard.DEFAULT_NOBODY_FID);
-        if (boardFreer == null || boardFreer.getHome() == null) return null;
-
         String dockUrl = fapiClient.getHomeServiceResolver()
-                .resolveDockFromHome(boardFreer.getHome(), fapiClient);
+                .resolveDockFromHome(NobodyBoard.boardHome(), fapiClient);
         if (dockUrl == null) return null;
 
         Setting setting = SettingManager.getInstance().getCurrentSetting();
