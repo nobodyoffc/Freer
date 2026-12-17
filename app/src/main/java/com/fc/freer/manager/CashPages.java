@@ -38,11 +38,6 @@ final class CashPages {
         return collect(client, fid, null, false, true, size, Integer.MAX_VALUE, fromHeight);
     }
 
-    static Batch snapshot(FapiClient client, String fid, int size, int pageLimit) {
-        Batch batch = read(client, fid, null, true, false, size, pageLimit);
-        return batch == null || batch.more() ? null : batch;
-    }
-
     // Null means the entire fetch failed. A successful bounded batch may explicitly have more pages.
     private static Batch collect(FapiClient client, String fid, List<String> after, boolean valid,
                                  boolean ascending, int size, int pageLimit, Long rollback) {

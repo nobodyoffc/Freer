@@ -144,7 +144,7 @@ public class CashPagesTest {
     @Test public void failedRefreshAndRollbackLeaveCashAndSyncStateUntouched() throws Exception {
         Client client = new Client(page(0,100,125),failure(),page(0,10,13),failure(),
                 page(0,100,225),page(100,100,225),failure(),
-                page(0,100,225),page(100,100,225));
+                page(0,100,225),failure());
         withManager(client,(proxy,method,args) -> {
             if (method.getName().equals("getStateLong")) return 100L;
             throw new AssertionError("Unexpected database access: "+method.getName());
@@ -156,6 +156,23 @@ public class CashPagesTest {
             assertFalse(manager.refreshCashForRetry(null));
             assertEquals(9,client.calls.size());
         });
+    }
+
+    @Test public void retryInstallsNewest200AndLeavesTheRestAsEarlierHistory() throws Exception {
+        Client client = new Client(page(0,100,225),page(100,100,225));
+        Map<String,String> states = new HashMap<>();
+        List<String> writes = new ArrayList<>();
+        withManager(client,(proxy,method,args) -> {
+            writes.add(method.getName());
+            switch (method.getName()) {
+                case "putState": states.put(String.valueOf(args[0]),String.valueOf(args[1])); return null;
+                case "insertAll": assertEquals(200,((List<?>)args[0]).size()); return 200;
+                default: return null;
+            }
+        },manager -> assertTrue(manager.refreshCashForRetry(null)));
+        assertEquals(2,client.calls.size());
+        assertEquals("clear",writes.get(0));
+        assertEquals("true",states.get(DatabaseManager.HAS_MORE_EARLIER));
     }
 
     @Test public void emptyWalletCanStillDiscoverItsFirstPayment() throws Exception {

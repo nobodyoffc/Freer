@@ -1001,7 +1001,9 @@ public class CashManager {
 
         TimberLogger.i(TAG, "Starting to refresh valid cash database for mainFid: %s", liveFid);
         try {
-            CashPages.Batch snapshot = CashPages.snapshot(loadFapiClient(), liveFid,
+            // A bounded rebuild keeps the newest pages and marks the rest as earlier
+            // history, so a FID with more cash than the page budget can still refresh.
+            CashPages.Batch snapshot = CashPages.read(loadFapiClient(), liveFid, null, true, false,
                     CASH_REQUEST_SIZE, pageLimit);
             if (snapshot == null) {
                 TimberLogger.w(TAG, "Failed to fetch valid cash from API, database not refreshed");
@@ -2151,8 +2153,8 @@ public class CashManager {
             int removedCount = removeItemsAfterHeight(rollbackHeight);
             if (removedCount <= 0 && updatedCashes.isEmpty()) return 0;
 
-            // Use the same validity rule as a normal refresh. Spent outputs must be removed.
-            int processedCount = updateValidToDB(updatedCashes, true);
+            // Store them exactly as a newer refresh would: spent removed, valid in newest-first order.
+            int processedCount = updateToDBForNewer(updatedCashes);
 
             // 5. Update total count
             updateTotal(context);
