@@ -309,12 +309,12 @@ public class FapiClient implements ApiClient {
                 this.lastError = new IOException("Request failed with status: " + response.getStatusCode());
                 if (fapiResponse != null && fapiResponse.getCode() != null) {
                     updateBalanceFromResponse(fapiResponse);
-                    this.lastResponse = fapiResponse;
                 } else {
-                    this.lastResponse = buildErrorResponse(response.getStatusCode(),
+                    fapiResponse = buildErrorResponse(response.getStatusCode(),
                         response.getData() != null ? new String(response.getData()) : "Unknown error");
                 }
-                return lastResponse;
+                this.lastResponse = fapiResponse;
+                return fapiResponse;
             }
             
             if (fapiResponse == null) {

@@ -28,7 +28,6 @@ import com.fc.fc_ajdk.constants.IndicesNames;
 import com.fc.fc_ajdk.data.fchData.Block;
 import com.fc.fc_ajdk.data.fchData.Tx;
 import com.fc.fc_ajdk.fapi.message.FapiResponse;
-import com.fc.fc_ajdk.utils.ObjectUtils;
 import com.fc.freer.FreerApplication;
 import com.fc.freer.network.NetworkUtils;
 import com.fc.freer.tx.TxSender;
@@ -264,7 +263,11 @@ public class CashManager {
         // right here, as callers expect.
         Runnable sync = () -> {
             try {
-                if (Boolean.TRUE.equals(isRollback(context))) rollBack(context);
+                if (Boolean.TRUE.equals(isRollback(context)) && rollBack(context) < 0) {
+                    // Do not advance the checkpoint on top of an unresolved fork.
+                    com.fc.freer.im.ConnectionStatus.syncResult(com.fc.freer.im.ConnectionStatus.Sync.CASH, false);
+                    return;
+                }
                 refreshCashFromAPI(context, false);
             } catch (RuntimeException e) {
                 // Stopped before it could report: the Cash tile would spin for ever.
@@ -918,17 +921,6 @@ public class CashManager {
         TimberLogger.i(TAG, "Cleared all status entries");
     }
 
-    /**
-     * Fetches all valid cash for the mainFid from the API using pagination.
-     * Creates an FCDSL query with terms 'valid=true' and equals 'owner=mainFid'.
-     * Fetches up to CASH_REQUEST_PAGE_COUNT pages of CASH_REQUEST_SIZE per call.
-     *
-     * @param context   Activity context for dialog operations
-     * @param last      Starting point for pagination, null to fetch from beginning
-     * @param onlyValid Only fetch valid cash
-     * @param timeAsc   Sort in time ascending order
-     * @return List of all valid Cash objects, or null if failed
-     */
     // Cash-specific: the app-wide request size (10 x 1 page) left a FID synced once
     // with only 10 cashes, and the Cash page can now hold and select 200.
     private static final int CASH_REQUEST_SIZE = 100;
@@ -948,87 +940,30 @@ public class CashManager {
             return null;
         }
 
-        List<Cash> allCashList = new ArrayList<>();
-        final int pageSize = CASH_REQUEST_SIZE;
-        int pageCount = 0;
-
-        TimberLogger.i(TAG, "Starting to fetch all valid cash for mainFid: %s, starting from: %s", liveFid, last);
-        List<String> after = last;
-        while (true) {
-            pageCount++;
-            TimberLogger.d(TAG, "Fetching page %d with size %d", pageCount, pageSize);
-
-            List<Cash> pageCashList = fetchCash(context, pageSize, after,onlyValid, timeAsc);
-
-            if (pageCashList == null) {
-                TimberLogger.w(TAG, "Failed to fetch cash list on page %d", pageCount);
-                return allCashList.isEmpty() ? null : allCashList;
-            }
-
-            for(Cash cash :pageCashList){
-                cash.setOnChain(true);
-            }
-
-            if (pageCashList.isEmpty()) {
-                TimberLogger.i(TAG, "No more cash found, ending pagination at page %d", pageCount);
-                break;
-            }
-
-            // Add to total list
-            allCashList.addAll(pageCashList);
-
-            TimberLogger.d(TAG, "Page %d returned %d cash items, total so far: %d", 
-                pageCount, pageCashList.size(), allCashList.size());
-
-            // Check if we need to continue pagination
-            if (pageCashList.size() < pageSize) {
-                if(onlyValid && !timeAsc)
-                    saveStateHasMoreEarlier(Boolean.FALSE);
-                else if(!onlyValid && timeAsc)
-                    saveStateHasMoreNewer(Boolean.FALSE);
-                TimberLogger.i(TAG, "Received less than page size (%d < %d), ending pagination",
-                    pageCashList.size(), pageSize);
-                break;
-            }
-
-            // Get 'last' values for next page from the response body
-            try {
-                if (fapiClient.getLastResponse() != null) {
-
-                    after = fapiClient.getLastResponse().getLast();
-
-                    if (after == null || after.isEmpty()) {
-                        TimberLogger.i(TAG, "No 'last' field in response, ending pagination");
-                        break;
-                    }
-                    TimberLogger.d(TAG, "Got 'last' values for next page: %s", after);
-                } else {
-                    TimberLogger.w(TAG, "Cannot access response body for pagination info, ending");
-                    break;
-                }
-            } catch (Exception e) {
-                TimberLogger.e(TAG, "Error getting pagination info: %s", e.getMessage());
-                break;
-            }
-
-            // Safety check to prevent infinite loops
-            if (pageCount >= CASH_REQUEST_PAGE_COUNT) {
-
-                if(onlyValid && !timeAsc)
-                    saveStateHasMoreEarlier(Boolean.TRUE);
-                else if(!onlyValid && !timeAsc)
-                    saveStateHasMoreNewer(Boolean.TRUE);
-                TimberLogger.w(TAG, "Reached maximum page limit, stopping pagination");
-                break;
-            }
+        CashPages.Batch batch = CashPages.read(fapiClient, liveFid, last, onlyValid, timeAsc,
+                CASH_REQUEST_SIZE, CASH_REQUEST_PAGE_COUNT);
+        if (batch == null) {
+            TimberLogger.w(TAG, "Incomplete cash refresh. Preserving the previous checkpoint.");
+            return null;
         }
+        // With no cursor the next sync must still look for this FID's first payment.
+        // A legacy uncounted 404 also cannot establish the end of an existing history.
+        if (batch.rows().isEmpty() && (last == null || last.isEmpty()
+                || batch.last().getGot() == null || batch.last().getTotal() == null)) {
+            return batch.rows();
+        }
+        saveBatchState(batch, onlyValid, timeAsc);
+        return batch.rows();
+    }
 
-        saveBestBlockInfo();
-
-        TimberLogger.i(TAG, "Completed fetching valid cash: %d items total in %d pages", 
-            allCashList.size(), pageCount);
-
-        return allCashList;
+    private void saveBatchState(CashPages.Batch batch, boolean onlyValid, boolean timeAsc) {
+        if (onlyValid && !timeAsc) {
+            saveStateHasMoreEarlier(batch.more());
+            if (batch.last().getTotal() != null) setTotalCashOnChain(batch.last().getTotal());
+        } else if (!onlyValid && timeAsc) {
+            saveStateHasMoreNewer(batch.more());
+        }
+        saveBestBlockInfo(batch.last());
     }
 
     private void saveStateHasMoreNewer(Boolean hasMore) {
@@ -1041,77 +976,39 @@ public class CashManager {
         return Boolean.valueOf((String)object);
     }
 
-    private List<Cash> fetchCash(Context context, int pageSize, List<String> after, boolean onlyValid, boolean timeAsc) {
-        // Create FCDSL query
-        Fcdsl fcdsl = new Fcdsl();
-        // Add query with terms for valid=true
-//        fcdsl.setIndex(CASH);
-        fcdsl.addNewQuery();
-        if(onlyValid)fcdsl.getQuery().addNewTerms().addNewFields(FieldNames.VALID).addNewValues(TRUE);
-
-        if(timeAsc){
-            fcdsl.addSort(LAST_HEIGHT,ASC).addSort(BIRTH_TX_INDEX,ASC).addSort(BIRTH_INDEX,ASC).addSort(ID,ASC);
-        }else {
-            fcdsl.addSort(LAST_HEIGHT,DESC).addSort(BIRTH_TX_INDEX,DESC).addSort(BIRTH_INDEX,DESC).addSort(ID,DESC);
-        }
-        // Add equals for owner=mainFid
-        fcdsl.getQuery().addNewEquals().addNewFields(OWNER).addNewValues(liveFid);
-
-        // Set page size
-        fcdsl.addSize(pageSize);
-
-        // Add after parameter for pagination (if not first page)
-        if (after != null && !after.isEmpty()) {
-            fcdsl.addAfter(after);
-        }
-
-        // Make API request
-        FapiClient fapiClient = loadFapiClient();
-
-        if(fapiClient == null){
-            ToastUtils.showError(context, context.getString(R.string.apip_client_not_available));
-            return null;
-        }
-
-        // For valid-cash loading (the spend-input selection path), use base.cashValid so the
-        // server strips UTXOs already spent in an unconfirmed mempool TX. base.cashSearch is a
-        // raw ES query that reports such a UTXO as valid=true, which would then be selected as a
-        // TX input and rejected on broadcast with -26 txn-mempool-conflict. The non-valid
-        // (history/sync) path keeps the raw cashSearch since it must surface every cash.
-        List<Cash> result = onlyValid ? fapiClient.cashValid(fcdsl) : fapiClient.cashSearch(fcdsl);
-        // "No data found" is an empty page, not a failure: otherwise a sync with nothing
-        // newer on chain is reported as failed and skips the mempool overlay.
-        if (result == null && fapiClient.isDataNoFound()) return new ArrayList<>();
-        return result;
-    }
-
     /**
      * Refreshes the entire valid cash database by fetching all valid cash from API
      * and replacing the local database contents.
      *
      * @param context Activity context for dialog operations
-     * @return Number of cash items refreshed, or 0 if failed
+     * @return Number of cash items refreshed, 0 for an empty result, or -1 on failure
      */
     public int freshValidCashDB(Context context) {
+        // An explicit rebuild needs every page, even when the visible window holds only 200.
+        return freshValidCashDB(context, Integer.MAX_VALUE);
+    }
+
+    /** Keep automatic transaction recovery within the normal two-page request budget. */
+    public boolean refreshCashForRetry(Context context) {
+        return freshValidCashDB(context, CASH_REQUEST_PAGE_COUNT) > 0;
+    }
+
+    private int freshValidCashDB(Context context, int pageLimit) {
         if (cashDB == null) {
             TimberLogger.w(TAG, "Cannot refresh valid cash DB: Cash database not available");
-            return 0;
+            return -1;
         }
 
         TimberLogger.i(TAG, "Starting to refresh valid cash database for mainFid: %s", liveFid);
-        saveStateLastUpdated(null);
-        saveStateEarliestValid(null);
-
         try {
-            // 1. Fetch all valid cash from API
-
-            List<Cash> validCashList = fetchAllCash(context, null, true, false);
-
-            if (validCashList == null) {
+            CashPages.Batch snapshot = CashPages.snapshot(loadFapiClient(), liveFid,
+                    CASH_REQUEST_SIZE, pageLimit);
+            if (snapshot == null) {
                 TimberLogger.w(TAG, "Failed to fetch valid cash from API, database not refreshed");
-                return 0;
+                return -1;
             }
 
+            List<Cash> validCashList = snapshot.rows();
             if (validCashList.isEmpty()) {
                 // ES may know nothing yet while the mempool already holds fresh income
                 // for this FID (e.g. a newcomer's first unconfirmed FCH).
@@ -1119,7 +1016,9 @@ public class CashManager {
                 return 0;
             }
 
-            updateApiStatesForEarlier(validCashList);
+            // Keep the original sort boundaries even when immature rows are filtered out.
+            List<String> newest = makeSortList(validCashList.get(0));
+            List<String> earliest = makeSortList(validCashList.get(validCashList.size() - 1));
 
             // Remove immature cashes if bestHeight is available
             int removed = removeImmatureCashes(validCashList,bestHeight);
@@ -1141,7 +1040,9 @@ public class CashManager {
                 savedCount = updateValidToDB(validCashList, false);
             }
 
-            // 4. Commit the changes
+            saveStateLastUpdated(newest);
+            saveStateEarliestValid(earliest);
+            saveBatchState(snapshot, true, false);
             cashDB.commit();
 
             // The ES snapshot we just installed lags the mempool: it can contain
@@ -1153,7 +1054,7 @@ public class CashManager {
 
         } catch (Exception e) {
             TimberLogger.e(TAG, "Error refreshing valid cash database: %s", e.getMessage());
-            return 0;
+            return -1;
         }
     }
 
@@ -1675,16 +1576,10 @@ public class CashManager {
     }
 
     public static int removeImmatureCashes(List<Cash> cashList, Long bestHeight){
-        int removed = 0;
-
-        if(cashList==null || bestHeight==null)return removed;
-        for (Cash cash : cashList) {
-            if (isImmature(cash, bestHeight)) {
-                cashList.remove(cash);
-                removed++;
-            }
-        }
-        return removed;
+        if (cashList == null || bestHeight == null) return 0;
+        int before = cashList.size();
+        cashList.removeIf(cash -> isImmature(cash, bestHeight));
+        return before - cashList.size();
     }
 
     public static Boolean isImmature(Cash cash, Long bestHeight) {
@@ -1740,7 +1635,7 @@ public class CashManager {
 
             if (changedCashList == null) {
                 TimberLogger.w(TAG, "Failed to fetch earlier cash from API");
-                return 0;
+                return -1;
             }
 
             if (changedCashList.isEmpty()) {
@@ -1748,8 +1643,6 @@ public class CashManager {
                 return 0;
             }
 
-            Long receivedTotal = fapiClient.getLastResponse().getTotal();
-            setTotalCashOnChain(receivedTotal);
             // Update API states for earlier loading
             updateApiStatesForEarlier(changedCashList);
 
@@ -1796,7 +1689,7 @@ public class CashManager {
             added = loadEarlierCashFromAPI(context);
             // First load (fresh identity/DB): ES carries no mempool data, so pick up
             // unconfirmed income and mark mempool-spent cashes before any spending.
-            applyMempoolOverlay(context);
+            if (added >= 0) applyMempoolOverlay(context);
         }
         // The Cash tile shows whether this reached the chain.
         com.fc.freer.im.ConnectionStatus.syncResult(com.fc.freer.im.ConnectionStatus.Sync.CASH, added >= 0);
@@ -1852,7 +1745,7 @@ public class CashManager {
 
             if (changedCashList == null) {
                 TimberLogger.w(TAG, "Failed to fetch newer cash from API");
-                return 0;
+                return -1;
             }
 
             if (changedCashList.isEmpty()) {
@@ -1896,13 +1789,15 @@ public class CashManager {
     private void updateTotal(Context context) {
         Fcdsl fcdsl = new Fcdsl();
         fcdsl.setEntity(CASH);
-        fcdsl.addNewQuery().addNewTerms().addNewFields(OWNER).addNewValues(FidManager.getInstance().getLiveFid());
+        fcdsl.addNewQuery().addNewTerms().addNewFields(OWNER).addNewValues(liveFid);
         fcdsl.getQuery().addNewEquals().addNewFields(VALID).addNewValues(TRUE);
         fcdsl.setSize("0");
         FapiClient fapiClient = loadFapiClient();
         if(fapiClient==null)return;
-        fapiClient.search(fcdsl);
-        Long receivedTotal = fapiClient.getLastResponse().getTotal();
+        FapiResponse response = fapiClient.search(fcdsl);
+        if (response == null || response.getCode() == null
+                || (response.getCode() != 0 && response.getCode() != 404)) return;
+        Long receivedTotal = response.getTotal();
         if(receivedTotal!=null){
             saveStateTotal(receivedTotal);
         }
@@ -2185,17 +2080,10 @@ public class CashManager {
             return null;
         }
     }
-    private void saveBestBlockInfo(){
-        FapiClient fapiClient = loadFapiClient();
-        if (fapiClient != null) {
-            FapiResponse responseBody = fapiClient.getLastResponse();
-            if (responseBody != null) {
-                Long bestHeight = responseBody.getBestHeight();
-                cashDB.putState(DatabaseManager.BEST_HEIGHT, String.valueOf(bestHeight));
-                String bestBlockId = responseBody.getBestBlockId();
-                cashDB.putState(DatabaseManager.BEST_BLOCK_ID, bestBlockId);
-            }
-        }
+    private void saveBestBlockInfo(FapiResponse response) {
+        if (response.getBestHeight() == null || response.getBestBlockId() == null) return;
+        cashDB.putState(DatabaseManager.BEST_HEIGHT, String.valueOf(response.getBestHeight()));
+        cashDB.putState(DatabaseManager.BEST_BLOCK_ID, response.getBestBlockId());
     }
 
     public Long getStateBestHeight() {
@@ -2230,16 +2118,13 @@ public class CashManager {
         return !localBestBlockId.equals(block.getId());
     }
     public int rollBack(Context context) {
-        Long lastHeight = getStateBestHeight();
-        if(lastHeight==null || lastHeight<30) return 0;
-
-        Long rollbackHeight = lastHeight-30;
-        if(rollbackHeight<=0)return 0;
-
         if (cashDB == null) {
             TimberLogger.w(TAG, "Cannot rollback: database not available");
             return -1;
         }
+        Long lastHeight = getStateBestHeight();
+        if (lastHeight == null || lastHeight <= 30) return 0;
+        long rollbackHeight = lastHeight - 30;
 
         FapiClient fapiClient = loadFapiClient();
         if (fapiClient == null) {
@@ -2255,36 +2140,31 @@ public class CashManager {
         TimberLogger.i(TAG, "Starting rollback to height: %d for liveFid: %s", rollbackHeight, liveFid);
 
         try {
-            // 1. Remove all items with lastHeight > rollbackHeight from database
-            int removedCount = removeItemsAfterHeight(rollbackHeight);
-            TimberLogger.i(TAG, "Removed %d items with height > %d", removedCount, rollbackHeight);
-
-            if (removedCount<=0)
-                return removedCount;
-
-            // 2. Fetch all updated secrets since rollbackHeight from API
-            List<Cash> updatedSecrets = fetchCashFromHeight(context, rollbackHeight);
-            if (updatedSecrets == null) {
-                TimberLogger.w(TAG, "Failed to fetch updated secrets for rollback");
+            // Stage all pages before deleting any local records. An outage is not an empty rollback.
+            CashPages.Batch replacement = CashPages.rollback(fapiClient, liveFid, rollbackHeight,
+                    FreerApplication.DEFAULT_REQUEST_SIZE);
+            if (replacement == null || replacement.more()) {
+                TimberLogger.w(TAG, "Incomplete cash rollback history");
                 return -1;
             }
+            List<Cash> updatedCashes = replacement.rows();
+            int removedCount = removeItemsAfterHeight(rollbackHeight);
+            if (removedCount <= 0 && updatedCashes.isEmpty()) return 0;
 
-            // 3. Convert secrets to Secret objects
-
-            // 4. Update database with active/inactive secrets
-            int processedCount = updateDatabaseAfterRollback(updatedSecrets);
+            // Use the same validity rule as a normal refresh. Spent outputs must be removed.
+            int processedCount = updateValidToDB(updatedCashes, true);
 
             // 5. Update total count
             updateTotal(context);
 
             // 6. Update pagination states
-            updateStatesAfterRollback(updatedSecrets);
+            updateStatesAfterRollback(updatedCashes);
 
             commit();
 
             TimberLogger.i(TAG, "Rollback completed: removed %d, processed %d items", removedCount, processedCount);
 
-            if(processedCount>0){
+            if(processedCount>0 && context != null){
                 ToastUtils.makeText(context, context.getString(R.string.rollback_success,processedCount));
             }
 
@@ -2298,147 +2178,44 @@ public class CashManager {
 
 
     /**
-     * Removes all Secret items with lastHeight > rollbackHeight from database
+     * Removes local cash records newer than the agreed rollback height.
      */
     private int removeItemsAfterHeight(Long rollbackHeight) {
-        if (cashDB == null) return 0;
-
         List<Cash> toRemove = new ArrayList<>();
-
-        List<Cash> pageCashList;
-        boolean end = false;
         String fromId = null;
-
-        while(!end) {
-            pageCashList = cashDB.getList(FreerApplication.MAX_CONTAINER_SIZE,fromId,null,false,null,null,true,true);
-
-            for (Cash item : pageCashList) {
-                if (item.getLastHeight() != null && item.getLastHeight() > rollbackHeight) {
-                    toRemove.add(item);
-                }else {
-                    if (!toRemove.isEmpty()) {
-                        removeCashList(toRemove);
-                        TimberLogger.i(TAG, "Removed %d secrets with height > %d", toRemove.size(), rollbackHeight);
-                    }
-                    end = true;
+        while (true) {
+            List<Cash> page = cashDB.getList(FreerApplication.MAX_CONTAINER_SIZE, fromId, null,
+                    false, null, null, true, true);
+            if (page == null) throw new IllegalStateException("Missing local rollback page");
+            if (page.isEmpty()) break;
+            boolean done = false;
+            for (Cash cash : page) {
+                if (cash.getLastHeight() == null || cash.getLastHeight() <= rollbackHeight) {
+                    done = true;
                     break;
                 }
+                toRemove.add(cash);
             }
-
-            if(!toRemove.isEmpty())
-                fromId = toRemove.get(toRemove.size()-1).getId();
+            if (done) break;
+            String next = page.get(page.size()-1).getId();
+            if (next == null || next.equals(fromId)) throw new IllegalStateException("Stalled rollback cursor");
+            fromId = next;
         }
+        if (!toRemove.isEmpty()) removeCashList(toRemove);
         return toRemove.size();
-    }
-
-    /**
-     * Fetches all secrets that have been updated since the rollback height from API
-     */
-    private List<Cash> fetchCashFromHeight(Context context, Long rollbackHeight) {
-        List<Cash> allUpdatedCash = new ArrayList<>();
-        final int pageSize = FreerApplication.DEFAULT_REQUEST_SIZE;
-        int pageCount = 0;
-        List<String> after = null;
-
-        TimberLogger.i(TAG, "Fetching secrets updated since height: %d", rollbackHeight);
-
-        while (true) {
-            pageCount++;
-            TimberLogger.d(TAG, "Fetching rollback page %d with size %d", pageCount, pageSize);
-
-            // Create FCDSL query for secrets updated since rollbackHeight
-            Fcdsl fcdsl = new Fcdsl();
-            fcdsl.setEntity(IndicesNames.CASH);
-            fcdsl.addNewQuery().addNewTerms().addNewFields(OWNER).addNewValues(liveFid);
-            fcdsl.getQuery().addNewRange().addNewFields(LAST_HEIGHT).addGt(String.valueOf(rollbackHeight));
-            fcdsl.addSort(LAST_HEIGHT, ASC).addSort(ID, ASC);
-            fcdsl.addSize(pageSize);
-
-            if (after != null && !after.isEmpty()) {
-                fcdsl.addAfter(after);
-            }
-
-            // Make API request
-            FapiClient fapiClient = loadFapiClient();
-            FapiResponse result = fapiClient.search(fcdsl);
-            if (result == null || result.getData() == null) {
-                if(!fapiClient.isDataNoFound())
-                    TimberLogger.w(TAG, "Failed to fetch secrets for rollback on page %d", pageCount);
-                return  allUpdatedCash;
-            }
-
-            List<Cash> pageCashList = ObjectUtils.objectToList(result.getData(), Cash.class);
-
-            if (pageCashList == null || pageCashList.isEmpty()) {
-                TimberLogger.i(TAG, "No more updated secrets found for rollback at page %d", pageCount);
-                break;
-            }
-
-            allUpdatedCash.addAll(pageCashList);
-            TimberLogger.d(TAG, "Rollback page %d returned %d secrets, total so far: %d",
-                    pageCount, pageCashList.size(), allUpdatedCash.size());
-
-            // Check if we need to continue pagination
-            if (pageCashList.size() < pageSize) {
-                TimberLogger.i(TAG, "Received less than page size for rollback, ending pagination");
-                break;
-            }
-
-            // Get 'last' values for next page
-            if (fapiClient.getLastResponse() != null && fapiClient.getLastResponse().getLast() != null) {
-                after = fapiClient.getLastResponse().getLast();
-            }else break;
-        }
-
-        TimberLogger.i(TAG, "Completed fetching updated secrets for rollback: %d items in %d pages",
-                allUpdatedCash.size(), pageCount);
-
-        return allUpdatedCash;
-    }
-
-    /**
-     * Updates database after rollback with fetched secrets
-     */
-    private int updateDatabaseAfterRollback(List<Cash> cashList) {
-        if (cashList == null || cashList.isEmpty()) return 0;
-
-        int added = 0;
-        int removed = 0;
-
-        for (Cash item : cashList) {
-            try {
-                if (Boolean.TRUE.equals(item.isValid())) {
-                    // Secret is inactive/deleted, remove from database if exists
-                    if (checkIfExisted(item.getId())) {
-                        removeCash(item);
-                        removed++;
-                    }
-                } else {
-                    // Secret is active, add or update in database
-                    addValidCash(item);
-                    added++;
-                }
-            } catch (Exception e) {
-                TimberLogger.e(TAG, "Error processing secret during rollback: %s", e.getMessage());
-                continue;
-            }
-        }
-
-        TimberLogger.i(TAG, "Rollback database update: %d added, %d removed", added, removed);
-        return added;
     }
 
     /**
      * Updates pagination states after rollback
      */
-    private void updateStatesAfterRollback(List<Cash> updatedSecrets) {
-        if (updatedSecrets == null || updatedSecrets.isEmpty()) {
+    private void updateStatesAfterRollback(List<Cash> updatedCashes) {
+        if (updatedCashes == null || updatedCashes.isEmpty()) {
             return;
         }
 
         try {
-            // Update lastUpdated to the latest secret from the rollback
-            Cash latest = updatedSecrets.get(updatedSecrets.size() - 1);
+            // Update lastUpdated to the latest cash from the rollback
+            Cash latest = updatedCashes.get(updatedCashes.size() - 1);
             List<String> latestInfo = makeSortList(latest);
             saveStateLastUpdated(latestInfo);
             TimberLogger.i(TAG, "Updated lastUpdated state after rollback: %s", latestInfo);

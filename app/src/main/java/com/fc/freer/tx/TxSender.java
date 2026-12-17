@@ -479,7 +479,11 @@ public class TxSender {
                                 // overlay call itself failed. (Already on background thread.)
                                 int changed = cashManager.applyMempoolOverlay(context);
                                 if (message.contains("-25") || changed < 0) {
-                                    cashManager.freshValidCashDB(context);
+                                    if (!cashManager.refreshCashForRetry(context)) {
+                                        dismissWaitingDialog(context);
+                                        if (callback != null) callback.onError(context.getString(R.string.failed_to_update_cash_db));
+                                        return;
+                                    }
                                 }
 
                                 ToastUtils.makeText(context, context.getString(R.string.toast_cash_db_refreshed));
@@ -781,7 +785,11 @@ public class TxSender {
                                 // (Already on background thread.)
                                 int changed = cashManager.applyMempoolOverlay(context);
                                 if (message.contains("-25") || changed < 0) {
-                                    cashManager.freshValidCashDB(context);
+                                    if (!cashManager.refreshCashForRetry(context)) {
+                                        dismissWaitingDialog(context);
+                                        if (callback != null) callback.onError(context.getString(R.string.failed_to_update_cash_db));
+                                        return;
+                                    }
                                 }
 
                                 ToastUtils.makeText(context, context.getString(R.string.toast_cash_db_refreshed));
