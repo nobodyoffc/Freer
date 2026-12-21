@@ -31,6 +31,11 @@ import com.fc.freer.utils.ToastUtils;
 import com.fc.freer.utils.ToolbarUtils;
 import com.fc.freer.manager.ServiceManager;
 import com.google.android.material.textfield.TextInputEditText;
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.google.android.material.textfield.TextInputLayout;
 
 import java.util.ArrayList;
@@ -67,6 +72,7 @@ public class UpdateServiceActivity extends BaseCryptoActivity {
     private TextInputEditText currencyInput;
     private TextInputEditText maxDataSizeInput;
     private TextInputEditText dataExpireInput;
+    private TextInputEditText paramsInput;
 
     private ImageButton clearButton;
     private ImageButton saveButton;
@@ -207,6 +213,7 @@ public class UpdateServiceActivity extends BaseCryptoActivity {
         View currencyView = findViewById(R.id.currencyView);
         View maxDataSizeView = findViewById(R.id.maxDataSizeView);
         View dataExpireView = findViewById(R.id.dataExpireView);
+        View paramsView = findViewById(R.id.paramsView);
 
         stdNameInput = stdNameView.findViewById(R.id.textInput);
         setLabel(stdNameView, R.string.standard_name_required);
@@ -276,6 +283,9 @@ public class UpdateServiceActivity extends BaseCryptoActivity {
 
         dataExpireInput = dataExpireView.findViewById(R.id.textInput);
         setLabel(dataExpireView, R.string.data_expires_in_days);
+
+        paramsInput = paramsView.findViewById(R.id.textInput);
+        setLabel(paramsView, R.string.service_params_json);
 
         clearButton = findViewById(R.id.clearButton);
         saveButton = findViewById(R.id.saveButton);
@@ -365,6 +375,7 @@ public class UpdateServiceActivity extends BaseCryptoActivity {
         if (currentService.getDataExpiresInDays() != null) {
             dataExpireInput.setText(currentService.getDataExpiresInDays());
         }
+        paramsInput.setText(formatParams(currentService.getParams()));
     }
 
     @Override
@@ -414,6 +425,7 @@ public class UpdateServiceActivity extends BaseCryptoActivity {
         currencyInput.setText("");
         maxDataSizeInput.setText("");
         dataExpireInput.setText("");
+        paramsInput.setText("");
     }
 
     private void saveServiceToDatabase() {
@@ -449,6 +461,16 @@ public class UpdateServiceActivity extends BaseCryptoActivity {
         // Validate required field
         if (stdName.isEmpty()) {
             ToastUtils.makeText(this, R.string.please_enter_standard_name);
+            return;
+        }
+
+        // A swap keeps its whole setup in params, and an update replaces the
+        // record: sending it without params wipes that setup off the chain.
+        JsonObject params;
+        try {
+            params = parseParams(getText(paramsInput));
+        } catch (IllegalArgumentException e) {
+            ToastUtils.makeText(this, R.string.service_params_invalid);
             return;
         }
 
@@ -500,6 +522,8 @@ public class UpdateServiceActivity extends BaseCryptoActivity {
         if (!currency.isEmpty()) updatedService.setCurrency(currency);
         if (!maxDataSize.isEmpty()) updatedService.setMaxDataSize(maxDataSize);
         if (!dataExpire.isEmpty()) updatedService.setDataExpiresInDays(dataExpire);
+        updatedService.setParams(params);
+        updatedService.setDealerPubkey(currentService.getDealerPubkey());
         
         // Mark as off-chain (false = saved but not carved yet)
         updatedService.setOnChain(false);
@@ -555,6 +579,16 @@ public class UpdateServiceActivity extends BaseCryptoActivity {
             return;
         }
 
+        // A swap keeps its whole setup in params, and an update replaces the
+        // record: sending it without params wipes that setup off the chain.
+        JsonObject params;
+        try {
+            params = parseParams(getText(paramsInput));
+        } catch (IllegalArgumentException e) {
+            ToastUtils.makeText(this, R.string.service_params_invalid);
+            return;
+        }
+
         // Parse comma-separated strings to lists
         Map<String, String> localNames = parseUrlMap(localNamesStr);
         List<String> apiGroups = parseCommaSeparated(apiGroupsStr);
@@ -594,7 +628,7 @@ public class UpdateServiceActivity extends BaseCryptoActivity {
                 protocols,
                 codes,
                 services,
-                null
+                params
             );
         } else {
             serviceOpData = ServiceOpData.makeUpdate(
@@ -610,10 +644,13 @@ public class UpdateServiceActivity extends BaseCryptoActivity {
                 protocols,
                 codes,
                 services,
-                null
+                params
             );
         }
         
+        // Keep the dealer: this screen does not edit it, and an update without it clears it.
+        serviceOpData.setDealerPubkey(currentService.getDealerPubkey());
+
         // Set pricing and service configuration fields
         if (!pricePerKB.isEmpty()) serviceOpData.setPricePerKB(pricePerKB);
         if (!pricePerKBIn.isEmpty()) serviceOpData.setPricePerKBIn(pricePerKBIn);
@@ -676,6 +713,8 @@ public class UpdateServiceActivity extends BaseCryptoActivity {
                                         if (!currency.isEmpty()) updatedService.setCurrency(currency);
                                         if (!maxDataSize.isEmpty()) updatedService.setMaxDataSize(maxDataSize);
                                         if (!dataExpire.isEmpty()) updatedService.setDataExpiresInDays(dataExpire);
+                                        updatedService.setParams(params);
+                                        updatedService.setDealerPubkey(currentService.getDealerPubkey());
                                         
                                         updatedService.setOnChain(null);
                                         updatedService.setActive(true);
@@ -720,6 +759,34 @@ public class UpdateServiceActivity extends BaseCryptoActivity {
         } else {
             ToastUtils.makeText(this, R.string.failed_to_get_private_key);
         }
+    }
+
+    /** The record's params as indented JSON, or "" when it has none. */
+    static String formatParams(Object params) {
+        if (params == null) return "";
+        Gson pretty = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
+        JsonElement tree = (params instanceof String)
+                ? JsonParser.parseString((String) params)
+                : pretty.toJsonTree(params);
+        if (!tree.isJsonObject() || tree.getAsJsonObject().size() == 0) return "";
+        return pretty.toJson(tree);
+    }
+
+    /**
+     * Params text to the JSON object to carve: null when blank or {}.
+     * @throws IllegalArgumentException when the text is not a JSON object.
+     */
+    static JsonObject parseParams(String text) {
+        if (text == null || text.trim().isEmpty()) return null;
+        JsonElement tree;
+        try {
+            tree = JsonParser.parseString(text);
+        } catch (Exception e) {
+            throw new IllegalArgumentException("params is not JSON", e);
+        }
+        if (!tree.isJsonObject()) throw new IllegalArgumentException("params is not a JSON object");
+        JsonObject object = tree.getAsJsonObject();
+        return object.size() == 0 ? null : object;
     }
 
     private String getText(TextInputEditText input) {

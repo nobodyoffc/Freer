@@ -29,6 +29,7 @@ import com.fc.freer.utils.TextIconsUtils;
 import com.fc.freer.utils.ToastUtils;
 import com.fc.freer.utils.ToolbarUtils;
 import com.google.android.material.textfield.TextInputEditText;
+import com.google.gson.JsonObject;
 import com.google.android.material.textfield.TextInputLayout;
 
 import java.util.ArrayList;
@@ -61,6 +62,7 @@ public class CreateServiceActivity extends BaseCryptoActivity {
     private TextInputEditText currencyInput;
     private TextInputEditText maxDataSizeInput;
     private TextInputEditText dataExpireInput;
+    private TextInputEditText paramsInput;
 
     private ImageButton clearButton;
     private ImageButton saveButton;
@@ -187,6 +189,7 @@ public class CreateServiceActivity extends BaseCryptoActivity {
         View currencyView = findViewById(R.id.currencyView);
         View maxDataSizeView = findViewById(R.id.maxDataSizeView);
         View dataExpireView = findViewById(R.id.dataExpireView);
+        View paramsView = findViewById(R.id.paramsView);
 
         stdNameInput = stdNameView.findViewById(R.id.textInput);
         setLabel(stdNameView, R.string.standard_name_required);
@@ -257,6 +260,9 @@ public class CreateServiceActivity extends BaseCryptoActivity {
         dataExpireInput = dataExpireView.findViewById(R.id.textInput);
         setLabel(dataExpireView, R.string.data_expires_in_days);
 
+        paramsInput = paramsView.findViewById(R.id.textInput);
+        setLabel(paramsView, R.string.service_params_json);
+
         clearButton = findViewById(R.id.clearButton);
         saveButton = findViewById(R.id.saveButton);
         publishButton = findViewById(R.id.publishButton);
@@ -310,6 +316,7 @@ public class CreateServiceActivity extends BaseCryptoActivity {
         currencyInput.setText("");
         maxDataSizeInput.setText("");
         dataExpireInput.setText("");
+        paramsInput.setText("");
     }
 
     private void saveServiceToDatabase() {
@@ -340,6 +347,15 @@ public class CreateServiceActivity extends BaseCryptoActivity {
         // Validate required field
         if (stdName.isEmpty()) {
             ToastUtils.makeText(this, R.string.please_enter_standard_name);
+            return;
+        }
+
+        // The type's own settings (a swap keeps its whole setup here).
+        JsonObject params;
+        try {
+            params = UpdateServiceActivity.parseParams(getText(paramsInput));
+        } catch (IllegalArgumentException e) {
+            ToastUtils.makeText(this, R.string.service_params_invalid);
             return;
         }
 
@@ -385,6 +401,7 @@ public class CreateServiceActivity extends BaseCryptoActivity {
         if (!currency.isEmpty()) newService.setCurrency(currency);
         if (!maxDataSize.isEmpty()) newService.setMaxDataSize(maxDataSize);
         if (!dataExpire.isEmpty()) newService.setDataExpiresInDays(dataExpire);
+        newService.setParams(params);
         
         // Mark as off-chain (false = not carved yet, can be carved)
         newService.setOnChain(false);
@@ -435,6 +452,15 @@ public class CreateServiceActivity extends BaseCryptoActivity {
             return;
         }
 
+        // The type's own settings (a swap keeps its whole setup here).
+        JsonObject params;
+        try {
+            params = UpdateServiceActivity.parseParams(getText(paramsInput));
+        } catch (IllegalArgumentException e) {
+            ToastUtils.makeText(this, R.string.service_params_invalid);
+            return;
+        }
+
         // Parse comma-separated strings to lists
         Map<String, String> localNames = parseUrlMap(localNamesStr);
         List<String> apiGroups = parseCommaSeparated(apiGroupsStr);
@@ -463,7 +489,7 @@ public class CreateServiceActivity extends BaseCryptoActivity {
             protocols,
             codes,
             services,
-            null // params - not implemented in this UI
+            params
         );
         
         // Set pricing and service configuration fields
@@ -522,6 +548,7 @@ public class CreateServiceActivity extends BaseCryptoActivity {
                                 if (!currency.isEmpty()) carvedService.setCurrency(currency);
                                 if (!maxDataSize.isEmpty()) carvedService.setMaxDataSize(maxDataSize);
                                 if (!dataExpire.isEmpty()) carvedService.setDataExpiresInDays(dataExpire);
+                                carvedService.setParams(params);
                                 
                                 // Set onChain to null (pending confirmation)
                                 carvedService.setOnChain(null);

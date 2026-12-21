@@ -3582,4 +3582,6 @@
     <string name="statement_confirm_message">This is a formal and irrevocable statement. Once carved it can never be edited or deleted.</string>
     <string name="statement_carved">Statement carved.</string>
     <string name="statement_read">Read statement</string>
+    <string name="service_params_json">Params (JSON object, e.g. a swap\'s ticks, addresses and fees)</string>
+    <string name="service_params_invalid">Params must be a JSON object like {\"gTick\":\"fch\"}, or left empty.</string>
 </resources>

@@ -3530,4 +3530,6 @@
     <string name="statement_confirm_message">这是一条正式且不可撤销的声明。一旦刻上链，就永远不能修改或删除。</string>
     <string name="statement_carved">声明已刻上链。</string>
     <string name="statement_read">阅读</string>
+    <string name="service_params_json">参数（JSON 对象，例如兑换服务的币种、地址和费率）</string>
+    <string name="service_params_invalid">参数必须是 JSON 对象，如 {\"gTick\":\"fch\"}，或留空。</string>
 </resources>

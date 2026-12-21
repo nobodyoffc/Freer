@@ -22,6 +22,8 @@ public class ServiceOpData {
 	private List<String> protocols;
 	private List<String> codes;
 	private Object params;
+	// Resent on update: the op replaces the record, so leaving it out clears the dealer.
+	private String dealerPubkey;
 	private Integer rate;
 	private String cause;
 	private String closeStatement;
@@ -186,6 +188,14 @@ public class ServiceOpData {
 
 	public Object getParams() {
 		return params;
+	}
+
+	public String getDealerPubkey() {
+		return dealerPubkey;
+	}
+
+	public void setDealerPubkey(String dealerPubkey) {
+		this.dealerPubkey = dealerPubkey;
 	}
 
 	public void setParams(Object params) {

@@ -44,6 +44,7 @@
             <include android:id="@+id/currencyView" layout="@layout/layout_text_input_with_scan" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" />
             <include android:id="@+id/maxDataSizeView" layout="@layout/layout_text_input_with_scan" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" />
             <include android:id="@+id/dataExpireView" layout="@layout/layout_text_input_with_scan" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" />
+            <include android:id="@+id/paramsView" layout="@layout/layout_text_input_with_scan" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" />
         </LinearLayout>
     </ScrollView>
 
