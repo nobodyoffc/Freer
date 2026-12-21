@@ -195,6 +195,17 @@ public class RateFreerActivity extends BaseCryptoActivity {
             submitRating(RATE_GOOD);
         });
 
+        findViewById(R.id.recordsButton).setOnClickListener(v -> {
+            hideKeyboard();
+            String fid = currentFreer != null ? currentFreer.getId() : null;
+            if (fid == null || fid.isEmpty()) {
+                ToastUtils.makeText(this, R.string.no_fid_available);
+                return;
+            }
+            startActivity(new Intent(this, RateHistoryActivity.class)
+                    .putExtra(RateHistoryActivity.EXTRA_RATEE_FID, fid));
+        });
+
         backButton.setOnClickListener(v -> {
             hideKeyboard();
             finish();

@@ -37,6 +37,7 @@ import com.fc.fc_ajdk.data.feipData.TeamOpData;
 import com.fc.fc_ajdk.fapi.client.FapiClient;
 import com.fc.fc_ajdk.utils.FchUtils;
 import com.fc.fc_ajdk.utils.JsonUtils;
+import com.fc.fc_ajdk.constants.IndicesNames;
 import com.fc.fc_ajdk.utils.TimberLogger;
 import com.fc.freer.BaseCryptoActivity;
 import com.fc.freer.R;
@@ -491,11 +492,52 @@ public class RateActivity extends BaseCryptoActivity {
             submitRating();
         });
 
+        // Records button - every rate already carved on this item
+        findViewById(R.id.recordsButton).setOnClickListener(v -> {
+            hideKeyboard();
+            openRecords();
+        });
+
         // Back button
         backButton.setOnClickListener(v -> {
             hideKeyboard();
             finish();
         });
+    }
+
+    /** Opens {@link ItemRatesActivity} on the item's history index, filtered to its rate ops. */
+    private void openRecords() {
+        String itemId = getItemId();
+        String[] target = recordsTarget();
+        if (itemId == null || target == null) {
+            ToastUtils.makeText(this, R.string.no_item_to_rate);
+            return;
+        }
+        startActivity(ItemRatesActivity.intent(this, target[0], target[1], itemId));
+    }
+
+    /** The history index and the field in it that names the rated item, as the FEIP parser writes them. */
+    private String[] recordsTarget() {
+        if (currentItemType == null) return null;
+        switch (currentItemType) {
+            case APP:
+                return new String[]{IndicesNames.APP_HISTORY, "aid"};
+            case CODE:
+                return new String[]{IndicesNames.CODE_HISTORY, "codeId"};
+            case PROTOCOL:
+                return new String[]{IndicesNames.PROTOCOL_HISTORY, "pid"};
+            case SERVICE:
+                return new String[]{IndicesNames.SERVICE_HISTORY, "sid"};
+            case TEAM:
+                return new String[]{IndicesNames.TEAM_HISTORY, "tid"};
+            case REMARK:
+                return new String[]{com.fc.freer.manager.WorkManager.REMARK_INDEX + "_history", "remarkId"};
+            case WORK:
+                if (currentWorkKind == null) return null;
+                return new String[]{currentWorkKind.index + "_history", currentWorkKind.subjectKey()};
+            default:
+                return null;
+        }
     }
 
     /**

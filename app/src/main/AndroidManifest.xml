@@ -715,6 +715,10 @@
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"/>
         <activity
+            android:name="com.fc.freer.home.ItemRatesActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"/>
+        <activity
             android:name="com.fc.freer.home.RateHistoryActivity"
             android:exported="false"
             android:screenOrientation="portrait"

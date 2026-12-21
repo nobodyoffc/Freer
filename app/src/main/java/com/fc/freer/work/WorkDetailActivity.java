@@ -207,9 +207,10 @@ public class WorkDetailActivity extends BaseCryptoActivity {
         findViewById(R.id.work_edit_button).setVisibility(owner && !deleted ? View.VISIBLE : View.GONE);
         findViewById(R.id.work_delete_button).setVisibility(owner && !deleted ? View.VISIBLE : View.GONE);
         findViewById(R.id.work_recover_button).setVisibility(owner && deleted ? View.VISIBLE : View.GONE);
-        // Rule 13 of FEIP21/24/25: the publisher's own rating is ignored, so it is not offered.
+        // Shown to the publisher too, as on an App or Code: the Rate page refuses their
+        // own rating (FEIP21/24/25 rule 13) but still opens its Records.
         findViewById(R.id.work_rate_button).setVisibility(
-                !owner && !deleted && fid != null && work.getId() != null ? View.VISIBLE : View.GONE);
+                !deleted && fid != null && work.getId() != null ? View.VISIBLE : View.GONE);
         showFavorite();
         // The work on the viewer, as the row's thumbnail opens it; only for a work on chain.
         findViewById(R.id.work_open_button).setVisibility(

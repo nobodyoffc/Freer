@@ -130,8 +130,9 @@ final class RemarkRows {
         if (mine && canSign && !broadcast) {
             row.addView(action(activity, R.string.delete, v -> confirmDelete(activity, remark, actions)));
         }
-        // FEIP22 bars the publisher from rating their own remark.
-        if (!mine && canSign && !broadcast) row.addView(action(activity, R.string.work_rate, v -> {
+        // Offered to the publisher too, as on an App or Code: the Rate page refuses
+        // their own rating (FEIP22) but still opens its Records.
+        if (canSign && !broadcast) row.addView(action(activity, R.string.work_rate, v -> {
             Intent intent = new Intent(activity, RateActivity.class);
             intent.putExtra(RateActivity.EXTRA_REMARK_JSON, JsonUtils.toJson(remark));
             activity.startActivity(intent);
