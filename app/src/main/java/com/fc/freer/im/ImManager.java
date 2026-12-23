@@ -2241,9 +2241,9 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
          * relay override wins, as for 1:1 calls, for testing before one is on chain.
          */
         @Override
-        public String relayFor(String entityType, String entityId) {
+        public CallSignal.Relay relayFor(String entityType, String entityId) {
             String override = com.fc.freer.call.CallManager.getInstance(context).relayOverride();
-            if (!override.isEmpty()) return override;
+            if (!override.isEmpty()) return new CallSignal.Relay(override);
             Map<String, String> home = null;
             if (ImType.TEAM.name().equals(entityType) && teamHandler != null) {
                 Team team = teamHandler.loadTeamInfo(entityId);
@@ -2252,7 +2252,7 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
                 Room room = roomHandler.getRoom(entityId);
                 home = room != null ? room.getHome() : null;
             }
-            return callServiceUrl(home);
+            return callRelay(home);
         }
 
         @Override
@@ -2320,12 +2320,25 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
         }
     }
 
-    private String callServiceUrl(Map<String, String> home) {
+    /** A service's on-chain record, or null if it cannot be read. Blocking: not on the main thread. */
+    public static com.fc.fc_ajdk.data.feipData.Service serviceRecord(String sid) {
+        ImManager im = com.fc.freer.manager.FidManager.getInstance().getImManager();
+        FapiClient client = im == null ? null : im.fapiClient;
+        return client == null ? null : client.getHomeServiceResolver().getService(sid, client);
+    }
+
+    /** The CALL service a Room's or Team's home names, with its id and key when it names one by id. */
+    private CallSignal.Relay callRelay(Map<String, String> home) {
         if (home == null || fapiClient == null) return null;
         String value = home.get(com.fc.fc_ajdk.constants.Constants.CALL_NO1_NRC7);
         if (value == null || value.isEmpty()) return null;
-        return fapiClient.getHomeServiceResolver().resolveFromHome(home, com.fc.fc_ajdk.constants.Constants.CALL_NO1_NRC7,
-                fapiClient);
+        com.fc.fc_ajdk.fapi.client.HomeServiceResolver resolver = fapiClient.getHomeServiceResolver();
+        String url = resolver.resolveFromHome(home, com.fc.fc_ajdk.constants.Constants.CALL_NO1_NRC7, fapiClient);
+        if (url == null) return null;
+        String sid = com.fc.fc_ajdk.fapi.client.HomeServiceResolver.isUrl(value) ? null
+                : com.fc.fc_ajdk.fapi.client.HomeServiceResolver.extractSid(value);
+        com.fc.fc_ajdk.data.feipData.Service service = resolver.getService(sid, fapiClient);
+        return new CallSignal.Relay(url, service == null ? null : service.getDealerPubkey(), sid);
     }
 
     /** Signals leave on every channel at once, not through the retry queue (§6.3). */

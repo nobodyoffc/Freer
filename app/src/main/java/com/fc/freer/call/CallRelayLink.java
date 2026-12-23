@@ -142,7 +142,7 @@ public final class CallRelayLink implements AutoCloseable {
      * loses one of its unacknowledged packets.
      */
     public void connect(String relayUrl, String relayPubkeyHex, String relaySid) throws IOException {
-        connect(relayUrl, relayPubkeyHex, relaySid, null);
+        connect(relayUrl, relayPubkeyHex, relaySid, null, null);
     }
 
     /** How long UDP gets to show the relay answers, before TCP is tried (§11.1). */
@@ -151,6 +151,9 @@ public final class CallRelayLink implements AutoCloseable {
     /** Whether this link reached its relay over TCP (FUDP8) because UDP got no answer. */
     private volatile boolean overTcp;
 
+    /** Something answered at the relay's address, but under another key. */
+    private boolean wrongKey;
+
     /** Tests only: behave as on a network that drops every UDP reply. */
     static volatile boolean udpBlockedForTesting;
 
@@ -158,16 +161,19 @@ public final class CallRelayLink implements AutoCloseable {
      * @param known relays reached before: a caller, which has no INVITE to
      *              name the key, tries the remembered one first, and
      *              remembers what discovery finds
+     * @param records on-chain service records: a remembered or discovered
+     *              relay whose key the record does not name is refused
      * @return how it connected, for the log
      */
-    public String connect(String relayUrl, String relayPubkeyHex, String relaySid, KnownRelays known)
-            throws IOException {
+    public String connect(String relayUrl, String relayPubkeyHex, String relaySid, KnownRelays known,
+                          RelayKey.Records records) throws IOException {
+        wrongKey = false;
         node.start();
         FapiClient.Endpoint ep = FapiClient.parseFudpUrl(relayUrl);
         if (ep == null) throw new IOException("not a fudp:// url: " + relayUrl);
         boolean tcpFirst = udpBlockedForTesting || (known != null && known.tcpFirst(relayUrl));
         if (!tcpFirst) {
-            String how = reach(relayUrl, relayPubkeyHex, relaySid, known, UDP_WAIT_MS, 1);
+            String how = reach(relayUrl, relayPubkeyHex, relaySid, known, records, UDP_WAIT_MS, 1);
             if (how != null) {
                 if (known != null) known.noteUdpSilent(relayUrl, false);
                 return how;
@@ -183,7 +189,7 @@ public final class CallRelayLink implements AutoCloseable {
                 continue;
             }
             forgetRelay();
-            String how = reach(relayUrl, relayPubkeyHex, relaySid, known, VERIFY_MS, DISCOVERY_ATTEMPTS);
+            String how = reach(relayUrl, relayPubkeyHex, relaySid, known, records, VERIFY_MS, DISCOVERY_ATTEMPTS);
             if (how != null) {
                 overTcp = true;
                 // So the next call on this network does not wait for UDP first.
@@ -196,8 +202,12 @@ public final class CallRelayLink implements AutoCloseable {
         if (tcpFirst) {
             // TCP failed too: perhaps this is another network now, where UDP works.
             if (known != null) known.noteUdpSilent(relayUrl, false);
-            String how = udpBlockedForTesting ? null : reach(relayUrl, relayPubkeyHex, relaySid, known, UDP_WAIT_MS, 1);
+            String how = udpBlockedForTesting ? null : reach(relayUrl, relayPubkeyHex, relaySid, known, records, UDP_WAIT_MS, 1);
             if (how != null) return how;
+        }
+        if (wrongKey) {
+            throw new IOException("the server at " + relayUrl
+                    + " answered with a key that is not its relay's, by the invitation or its service record");
         }
         throw new IOException("relay unreachable over UDP or TCP: " + relayUrl);
     }
@@ -248,7 +258,8 @@ public final class CallRelayLink implements AutoCloseable {
      * service: whatever answers at the address, say through a port redirect to
      * another relay, is not taken for it. @return how, or null if nothing answered
      */
-    private String reach(String relayUrl, String relayPubkeyHex, String relaySid, KnownRelays known, long waitMs,
+    private String reach(String relayUrl, String relayPubkeyHex, String relaySid, KnownRelays known,
+                         RelayKey.Records records, long waitMs,
                          int discoveryAttempts) {
         if (relayPubkeyHex != null && relaySid != null && withKey(relayUrl, relayPubkeyHex, relaySid)
                 && answersPing(waitMs)) {
@@ -262,10 +273,13 @@ public final class CallRelayLink implements AutoCloseable {
             if (sid != null && withKey(relayUrl, relayPubkeyHex, sid)) return "with the key from the card";
             forgetRelay();
         }
+        // From here the key is no longer the INVITE's: it must be the one that is named for this relay.
+        String expectedFid = RelayKey.expectedFid(relayPubkeyHex, relaySid, records);
         String[] remembered = known == null ? null : known.get(relayUrl);
         if (remembered != null && (relaySid == null || relaySid.equals(remembered[1]))
                 && (relayPubkeyHex == null || relayPubkeyHex.equalsIgnoreCase(remembered[0]))) {
-            if (withKey(relayUrl, remembered[0], remembered[1]) && answersPing(waitMs)) {
+            if (RelayKey.accepts(expectedFid, RelayKey.fidOf(remembered[0]))
+                    && withKey(relayUrl, remembered[0], remembered[1]) && answersPing(waitMs)) {
                 return "with its remembered key";
             }
             // A key that no longer answers here, perhaps another relay's: discovery replaces it.
@@ -278,6 +292,12 @@ public final class CallRelayLink implements AutoCloseable {
             found = FapiClient.bootstrapFromUrl(node, relayUrl, null, waitMs, waitMs);
         }
         if (found == null) return null;
+        if (!RelayKey.accepts(expectedFid, found.getServicePeerId())) {
+            com.fc.fc_ajdk.utils.TimberLogger.w("CallRelayLink", "%s answered as %s, not %s: not taken", relayUrl, found.getServicePeerId(), expectedFid);
+            wrongKey = true;
+            forgetRelay(found.getServicePeerId());
+            return null;
+        }
         if (relaySid != null && !relaySid.equals(found.getServiceSid())) {
             com.fc.fc_ajdk.utils.TimberLogger.w("CallRelayLink", "%s answered as service %s, not %s: not taken", relayUrl, found.getServiceSid(), relaySid);
             forgetRelay(found.getServicePeerId());

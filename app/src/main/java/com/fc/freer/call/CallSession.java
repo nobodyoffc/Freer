@@ -8,6 +8,7 @@ import com.fc.fc_ajdk.utils.TimberLogger;
 import com.fc.freer.call.engine.AudioIo;
 import com.fc.freer.call.engine.CaptureEngine;
 import com.fc.freer.call.engine.PlayoutEngine;
+import com.fc.freer.im.ImManager;
 
 import java.io.File;
 import java.io.IOException;
@@ -320,7 +321,8 @@ public final class CallSession {
             }
         });
         step("connecting to " + call.relayUrl());
-        String how = link.connect(call.relayUrl(), call.relayPubkey(), call.relaySid(), KnownRelays.of(context));
+        String how = link.connect(call.relayUrl(), call.relayPubkey(), call.relaySid(), KnownRelays.of(context),
+                ImManager::serviceRecord);
         step("connected to the relay " + how);
     }
 

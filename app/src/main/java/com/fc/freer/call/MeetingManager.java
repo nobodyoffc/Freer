@@ -18,6 +18,7 @@ import com.fc.fc_ajdk.call.MeetingSignal;
 import com.fc.fc_ajdk.utils.Hex;
 import com.fc.fc_ajdk.utils.TimberLogger;
 import com.fc.freer.R;
+import com.fc.freer.im.ImManager;
 
 import java.io.File;
 import java.security.SecureRandom;
@@ -80,7 +81,7 @@ public final class MeetingManager {
         void post(String entityType, String entityId, MeetingSignal signal);
 
         /** The relay a new meeting runs on: the entity's own home.CALL, or null for none (§8). Blocking. */
-        String relayFor(String entityType, String entityId);
+        CallSignal.Relay relayFor(String entityType, String entityId);
 
         /** The Room's or Team's name. May touch the network: never on the main thread. */
         String entityName(String entityType, String entityId);
@@ -325,13 +326,13 @@ public final class MeetingManager {
         notifyUi();
         Hooks h = hooks;
         background.execute(() -> {
-            String relayUrl = h.relayFor(entityType, entityId);
+            CallSignal.Relay relay = h.relayFor(entityType, entityId);
             Keys keys = h.keys();
             long version = keys.currentVersion(entityId);
             List<byte[]> held = version < 0 ? null : keys.symkeys(entityId, version);
             main.post(() -> {
                 if (phase != Phase.CONNECTING || sessionMeetingId != null) return;
-                if (relayUrl == null || relayUrl.isEmpty()) {
+                if (relay == null || relay.url() == null || relay.url().isEmpty()) {
                     phase = Phase.IDLE;
                     notifyUi();
                     done.accept(context.getString(R.string.meeting_no_relay));
@@ -352,7 +353,7 @@ public final class MeetingManager {
                 m.entityId = entityId;
                 m.entityType = entityType;
                 m.hostFid = myFid;
-                m.relay = new CallSignal.Relay(relayUrl);
+                m.relay = relay;
                 m.title = title;
                 m.started = System.currentTimeMillis();
                 byte[] secret;
@@ -579,7 +580,8 @@ public final class MeetingManager {
             @Override
             public void onNotice(Map<String, Object> notice) {}
         })) {
-            l.connect(m.relay.url(), m.relay.pubkey(), m.relay.sid(), KnownRelays.of(context));
+            l.connect(m.relay.url(), m.relay.pubkey(), m.relay.sid(), KnownRelays.of(context),
+                ImManager::serviceRecord);
             Map<String, Object> info = l.info();
             return Boolean.TRUE.equals(info.get("open"));
         } catch (Exception e) {

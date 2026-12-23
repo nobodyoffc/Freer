@@ -181,6 +181,21 @@ public class HomeServiceResolver {
         return resolveFromHome(home, DOCK_NO1_NRC7, fapiClient);
     }
 
+    /** A service's record by its SID, fetched if not cached; null if it cannot be read. */
+    public Service getService(String sid, FapiClient fapiClient) {
+        if (sid == null) return null;
+        Service cached = sidToServiceCache.get(sid);
+        if (cached != null || fapiClient == null) return cached;
+        try {
+            Service service = fapiClient.serviceById(sid);
+            if (service != null) sidToServiceCache.put(sid, service);
+            return service;
+        } catch (Exception e) {
+            TimberLogger.w(TAG, "Failed to read service %s: %s", sid, e.getMessage());
+            return null;
+        }
+    }
+
     /**
      * Get a previously fetched Service by its SID from the cache.
      *

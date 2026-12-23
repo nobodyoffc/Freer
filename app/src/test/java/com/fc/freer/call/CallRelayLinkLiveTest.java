@@ -139,6 +139,63 @@ public class CallRelayLinkLiveTest {
         assertEquals("by discovery", connectAndCreate(relay, known));
     }
 
+    /** Discovery and memory take only the relay whose key the INVITE or the on-chain record names. */
+    @Test
+    public void aRelayWithAnotherKeyIsRefused() throws Exception {
+        String relay = System.getenv("CALL_RELAY");
+        assumeTrue("set CALL_RELAY to run against a live relay", relay != null && !relay.isEmpty());
+        String[] real = new String[2];
+        KnownRelays known = new KnownRelays() {
+            @Override
+            public String[] get(String url) {
+                return real[0] == null ? null : real.clone();
+            }
+
+            @Override
+            public void put(String url, String pubkeyHex, String sid) {
+                real[0] = pubkeyHex;
+                real[1] = sid;
+            }
+
+            @Override
+            public void forget(String url) {
+                real[0] = null;
+            }
+        };
+        connectAndCreate(relay, known);
+        String key = real[0], sid = real[1], other = Hex.toHex(KeyTools.prikeyToPubkey(key()));
+        com.fc.fc_ajdk.data.feipData.Service right = new com.fc.fc_ajdk.data.feipData.Service();
+        right.setDealer(RelayKey.fidOf(key));
+        com.fc.fc_ajdk.data.feipData.Service wrong = new com.fc.fc_ajdk.data.feipData.Service();
+        wrong.setDealer(RelayKey.fidOf(other));
+
+        assertEquals("by discovery", connect(relay, null, sid, null, s -> right));
+        assertRefused(relay, null, sid, null, s -> wrong);
+        assertRefused(relay, null, sid, known, s -> wrong); // remembered from before it could be checked
+        assertRefused(relay, other, sid, null, null); // the INVITE named another key
+    }
+
+    private static void assertRefused(String relay, String pubkey, String sid, KnownRelays known,
+                                      RelayKey.Records records) throws Exception {
+        try {
+            org.junit.Assert.fail("connected " + connect(relay, pubkey, sid, known, records));
+        } catch (java.io.IOException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("answered with a key"));
+        }
+    }
+
+    private static String connect(String relay, String pubkey, String sid, KnownRelays known,
+                                  RelayKey.Records records) throws Exception {
+        Side s = new Side();
+        s.link = new CallRelayLink(Files.createTempDirectory("call-link").toFile(), s.tPriv,
+                Hex.toHex(key()).substring(0, 32), null, s);
+        try {
+            return s.link.connect(relay, pubkey, sid, known, records);
+        } finally {
+            s.link.close();
+        }
+    }
+
     /**
      * A ringing device watching the relay (§6.3): it hears within a few
      * seconds that another device joined, or that the caller left.
@@ -195,7 +252,7 @@ public class CallRelayLinkLiveTest {
         s.delegation = Delegation.sign(s.fidPriv, callId, s.tPub, System.currentTimeMillis() / 1000 + 3600);
         s.link = new CallRelayLink(Files.createTempDirectory("call-link").toFile(), s.tPriv, callId, s.delegation, s);
         try {
-            String how = s.link.connect(relay, null, null, known);
+            String how = s.link.connect(relay, null, null, known, null);
             s.link.create(); // and the connection really works
             return how;
         } finally {
