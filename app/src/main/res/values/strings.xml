@@ -2975,6 +2975,9 @@
     <string name="gs_action_guide_details">Details</string>
     <string name="gs_action_browse_squares">Browse squares</string>
     <string name="gs_action_skip">Skip</string>
+    <string name="gs_action_hide">Hide</string>
+    <string name="gs_hidden">Hidden. You can bring it back from Settings.</string>
+    <string name="gs_hidden_backup_stays">The rest is hidden and can be brought back from Settings. The prikey backup stays until it\'s done.</string>
     <string name="gs_your_fid">Your FID: %s</string>
     <string name="gs_guide_fid">Guide: %s</string>
     <string name="gs_master_fid">Master: %s</string>

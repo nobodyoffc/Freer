@@ -48,9 +48,18 @@ public class PopupMenuHelper {
 
     private final Context context;
     private PopupWindow popupWindow;
+    /** Brings the hidden getting-started list back; null where the host has none. */
+    private Runnable onShowGettingStarted;
+    /** Told after a backup made from Settings, so the checklist can tick it. */
+    private Runnable onPrikeyBackedUp;
 
     public PopupMenuHelper(Context context) {
         this.context = context;
+    }
+
+    public void setGettingStartedActions(Runnable onShow, Runnable onPrikeyBackedUp) {
+        this.onShowGettingStarted = onShow;
+        this.onPrikeyBackedUp = onPrikeyBackedUp;
     }
 
     public void showConvertMenu(View anchorView) {
@@ -222,6 +231,21 @@ public class PopupMenuHelper {
             if (setMasterDivider != null) setMasterDivider.setVisibility(View.GONE);
         }
 
+        // Only there while the main FID has a list it put away unfinished.
+        TextView gettingStarted = popupView.findViewById(R.id.getting_started);
+        com.fc.freer.model.Setting setting = SettingManager.getInstance().getCurrentSetting();
+        FidManager live = FidManager.getInstance();
+        if (onShowGettingStarted != null && setting != null && setting.isOnboardingHidden()
+                && !setting.isOnboardingCompleted() && live != null && live.isLiveFidMain()) {
+            gettingStarted.setOnClickListener(v -> {
+                popupWindow.dismiss();
+                onShowGettingStarted.run();
+            });
+        } else {
+            gettingStarted.setVisibility(View.GONE);
+            popupView.findViewById(R.id.getting_started_divider).setVisibility(View.GONE);
+        }
+
         helpBeginners.setOnClickListener(v -> {
             popupWindow.dismiss();
             context.startActivity(new Intent(context, com.fc.freer.im.NewcomerRequestsActivity.class));
@@ -232,7 +256,13 @@ public class PopupMenuHelper {
             BackupPrikeyDialog dialog = new BackupPrikeyDialog(context, new BackupPrikeyDialog.BackupPrikeyListener() {
                 @Override
                 public void onDone() {
+                    com.fc.freer.model.Setting current = SettingManager.getInstance().getCurrentSetting();
+                    if (current != null) {
+                        current.setPrikeyBackedUp(true);
+                        SettingManager.getInstance().saveSettings(context, current);
+                    }
                     ToastUtils.makeText(context, R.string.prikey_backup_completed);
+                    if (onPrikeyBackedUp != null) onPrikeyBackedUp.run();
                 }
 
                 @Override

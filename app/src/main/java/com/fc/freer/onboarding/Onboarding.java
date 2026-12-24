@@ -214,6 +214,23 @@ public final class Onboarding {
     }
 
     /**
+     * The rows to draw, empty for no card at all.
+     * <p>
+     * A checklist the user has {@code hidden} still shows the backup until it is settled: losing
+     * the prikey is the one thing here that cannot be put right later.
+     */
+    public List<Item> visibleItems(boolean started, boolean hidden) {
+        if (!shouldShow(started)) return Collections.emptyList();
+        if (!hidden) return items;
+        for (Item item : items) {
+            if (item.step == OnboardingStep.BACKUP_PRIKEY && !item.status.isSettled()) {
+                return Collections.singletonList(item);
+            }
+        }
+        return Collections.emptyList();
+    }
+
+    /**
      * FEIP0's CDD rule against this FID's record: a {@link OnboardingStatus.Kind#WAITING_COIN_DAYS}
      * status, or null when it is met or does not apply at this height.
      */

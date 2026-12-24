@@ -37,6 +37,7 @@ import com.fc.freer.utils.ApiCenter;
 import com.fc.freer.utils.ToastUtils;
 
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -59,6 +60,7 @@ public final class GettingStartedCard {
     private final Activity activity;
     private final View card;
     private final TextView progressText;
+    private final View hide;
     private final ProgressBar progress;
     private final View scroll;
     private final LinearLayout rows;
@@ -84,6 +86,8 @@ public final class GettingStartedCard {
         this.card = root;
         this.progressText = root.findViewById(R.id.gettingStartedProgressText);
         this.progress = root.findViewById(R.id.gettingStartedProgress);
+        this.hide = root.findViewById(R.id.gettingStartedHide);
+        this.hide.setOnClickListener(v -> hide());
         this.scroll = root.findViewById(R.id.gettingStartedScroll);
         this.rows = root.findViewById(R.id.gettingStartedRows);
         this.requestChainRefresh = requestChainRefresh;
@@ -95,6 +99,9 @@ public final class GettingStartedCard {
         String liveFid;
         OnboardingFacts facts;
         boolean started;
+        boolean hidden;
+        /** A master carved from this phone at some time, which the chain has yet to confirm or deny. */
+        boolean masterCached;
     }
 
     /**
@@ -145,6 +152,9 @@ public final class GettingStartedCard {
         snapshot.canShow = true;
         snapshot.liveFid = liveFid;
         snapshot.started = setting.isOnboardingStarted();
+        snapshot.hidden = setting.isOnboardingHidden();
+        String cachedMaster = liveKeyInfo.getMaster();
+        snapshot.masterCached = cachedMaster != null && !cachedMaster.trim().isEmpty();
 
         LiveFidRecord record = LiveFidRecord.confirmed(liveFid);
         OnboardingFacts facts = new OnboardingFacts(setting.isPrikeyBackedUp(), record);
@@ -222,7 +232,11 @@ public final class GettingStartedCard {
             markStarted();
             started = true;
         }
-        boolean visible = ob.shouldShow(started);
+        List<Onboarding.Item> items = ob.visibleItems(started, snapshot.hidden);
+        // At launch a master on the chain is not known yet, and a hidden card must not flash the
+        // backup step until it is.
+        boolean backupUnknown = snapshot.hidden && snapshot.facts.chain == null && snapshot.masterCached;
+        boolean visible = !items.isEmpty() && !backupUnknown;
         maybeRefreshSources(ob, snapshot.facts.chain, visible, snapshot.liveFid);
         scheduleTick(ob, visible);
         if (!visible) {
@@ -236,14 +250,20 @@ public final class GettingStartedCard {
         progressText.setText(activity.getString(R.string.getting_started_progress, settled, total));
         progress.setMax(Math.max(total, 1));
         progress.setProgress(settled);
+        // Hidden down to the backup step: no count of the others, and nothing more to hide.
+        int headerVisibility = snapshot.hidden ? View.GONE : View.VISIBLE;
+        progressText.setVisibility(headerVisibility);
+        progress.setVisibility(headerVisibility);
+        hide.setVisibility(headerVisibility);
 
         Onboarding.Item current = ob.current();
         OnboardingStep open = expanded != null && ob.statusOf(expanded) != null ? expanded
                 : current != null ? current.step : null;
+        if (snapshot.hidden) open = OnboardingStep.BACKUP_PRIKEY;
 
         rows.removeAllViews();
         LayoutInflater inflater = LayoutInflater.from(activity);
-        for (Onboarding.Item item : ob.getItems()) {
+        for (Onboarding.Item item : items) {
             rows.addView(buildRow(inflater, item, item.step == open, ob, snapshot.liveFid));
         }
         capHeight();
@@ -542,6 +562,30 @@ public final class GettingStartedCard {
         setting.setOnboardingSkipped(skipped);
         SettingManager.getInstance().saveSettings(activity, setting);
         if (expanded == step) expanded = null;
+        refresh();
+    }
+
+    /** Put the list away. An open backup step stays, and Settings brings the rest back. */
+    private void hide() {
+        Setting setting = SettingManager.getInstance().getCurrentSetting();
+        if (setting == null) return;
+        setHidden(setting, true);
+        boolean backedUp = setting.isPrikeyBackedUp();
+        LiveFidRecord record = LiveFidRecord.confirmed(FidManager.getInstance().getLiveFid());
+        if (record != null && record.master != null && !record.master.trim().isEmpty()) backedUp = true;
+        ToastUtils.makeText(activity, backedUp ? R.string.gs_hidden : R.string.gs_hidden_backup_stays);
+    }
+
+    /** Bring a hidden list back, from Settings. */
+    public void unhide() {
+        Setting setting = SettingManager.getInstance().getCurrentSetting();
+        if (setting != null) setHidden(setting, false);
+    }
+
+    private void setHidden(Setting setting, boolean hidden) {
+        setting.setOnboardingHidden(hidden);
+        SettingManager.getInstance().saveSettings(activity, setting);
+        expanded = null;
         refresh();
     }
 

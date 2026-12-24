@@ -2930,6 +2930,9 @@
     <string name="gs_action_guide_details">详情</string>
     <string name="gs_action_browse_squares">浏览广场</string>
     <string name="gs_action_skip">跳过</string>
+    <string name="gs_action_hide">隐藏</string>
+    <string name="gs_hidden">已隐藏，可在“设置”中重新打开。</string>
+    <string name="gs_hidden_backup_stays">其余步骤已隐藏，可在“设置”中重新打开。私钥备份会保留到完成为止。</string>
     <string name="gs_your_fid">你的FID：%s</string>
     <string name="gs_guide_fid">引路人：%s</string>
     <string name="gs_master_fid">主人：%s</string>

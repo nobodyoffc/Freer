@@ -304,6 +304,30 @@ public class OnboardingTest {
         assertTrue(ob.shouldShow(true));
     }
 
+    // ---- hiding it ----
+
+    @Test
+    public void hidingKeepsOnlyAnOpenBackup() {
+        Onboarding ob = new Onboarding(new OnboardingFacts(false, funded()));
+        assertEquals(ob.getItems(), ob.visibleItems(true, false));
+        assertEquals(1, ob.visibleItems(true, true).size());
+        assertEquals(OnboardingStep.BACKUP_PRIKEY, ob.visibleItems(true, true).get(0).step);
+    }
+
+    @Test
+    public void hidingKeepsABackupStillWaitingForTheChain() {
+        OnboardingFacts facts = new OnboardingFacts(false, funded());
+        facts.pending.put(OnboardingStep.BACKUP_PRIKEY, new OnboardingFacts.Pending("tx1", false));
+        assertEquals(1, new Onboarding(facts).visibleItems(true, true).size());
+    }
+
+    @Test
+    public void hidingABackedUpListLeavesNothing() {
+        assertTrue(new Onboarding(new OnboardingFacts(true, funded())).visibleItems(true, true).isEmpty());
+        assertTrue("a master is a backup",
+                new Onboarding(new OnboardingFacts(false, withMaster("FMaster"))).visibleItems(true, true).isEmpty());
+    }
+
     // ---- persistence ----
 
     @Test

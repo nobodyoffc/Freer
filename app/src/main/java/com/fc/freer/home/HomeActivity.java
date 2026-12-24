@@ -110,6 +110,9 @@ public class HomeActivity extends AppCompatActivity {
             
             // Initialize PopupMenuHelper
             popupMenuHelper = new PopupMenuHelper(this);
+            popupMenuHelper.setGettingStartedActions(
+                    () -> { if (gettingStartedCard != null) gettingStartedCard.unhide(); },
+                    () -> { if (gettingStartedCard != null) gettingStartedCard.refresh(); });
             personPopupMenuHelper = new PersonPopupMenuHelper(this);
             addPrikeyPopupMenuHelper = new AddPrikeyPopupMenuHelper(this);
             

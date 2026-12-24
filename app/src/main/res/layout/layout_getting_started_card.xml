@@ -37,6 +37,20 @@
             android:layout_height="wrap_content"
             android:textColor="@color/hint"
             android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/gettingStartedHide"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="?android:attr/selectableItemBackground"
+            android:paddingStart="8dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="8dp"
+            android:text="@string/gs_action_hide"
+            android:textColor="@color/text_secondary"
+            android:textSize="14sp" />
     </LinearLayout>
 
     <ProgressBar

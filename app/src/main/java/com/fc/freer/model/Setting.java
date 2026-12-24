@@ -43,6 +43,7 @@ public class Setting extends BaseSetting implements ClientConfig {
     public static final String KEY_ONBOARDING_SKIPPED = "onboardingSkipped";
     public static final String KEY_ONBOARDING_STARTED = "onboardingStarted";
     public static final String KEY_ONBOARDING_COMPLETED = "onboardingCompleted";
+    public static final String KEY_ONBOARDING_HIDDEN = "onboardingHidden";
     public static final String KEY_API_PAID_TIME_PREFIX = "apiPaidTime_";
     public static final String KEY_LAST_TEAM_UPDATE_HEIGHT = "lastTeamUpdateHeight";
     public static final String KEY_LAST_GROUP_UPDATE_HEIGHT = "lastGroupUpdateHeight";
@@ -500,6 +501,19 @@ public class Setting extends BaseSetting implements ClientConfig {
 
     public void setOnboardingCompleted(boolean completed) {
         getStateMap().put(KEY_ONBOARDING_COMPLETED, completed);
+    }
+
+    /**
+     * Whether the user put the checklist away with steps still undone. Unlike completed, it can be
+     * taken back from Settings, and it never hides an open prikey backup: see
+     * {@link com.fc.freer.onboarding.Onboarding#visibleItems}.
+     */
+    public boolean isOnboardingHidden() {
+        return readStateBoolean(KEY_ONBOARDING_HIDDEN);
+    }
+
+    public void setOnboardingHidden(boolean hidden) {
+        getStateMap().put(KEY_ONBOARDING_HIDDEN, hidden);
     }
 
     private boolean readStateBoolean(String key) {
