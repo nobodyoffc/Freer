@@ -103,7 +103,11 @@ public class Constants {
     public static int RedisDb3Mempool = 3;
     public static int RedisDb0Common = 0;
     public static String UrlHead_CID_CASH = "https://cid.cash/APIP";
-    public static long DustInSatoshi = 1000;
+    /**
+     * Smallest output a TX makes, in satoshi: change below it goes to the fee. Nodes relay exactly
+     * 546; on FCH such an output was mined in block 3,580,473 (tx 1d3b5434…af59).
+     */
+    public static long DustInSatoshi = 546;
     public static String Dot_JSON = ".json";
     public final static String FCH_0BlockId = "00000000cbe04361b1d6de82b893a7d8419e76e99dd2073ac0db2ba0e652eea8";
     public final static String DOGE_0BlockId = "1a91e3dace36e2be3bf030a65679fe821aa1d6ef92e7c9902eb318182c355691";
