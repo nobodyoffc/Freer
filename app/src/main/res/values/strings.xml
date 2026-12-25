@@ -3613,6 +3613,7 @@
     <string name="game_catching_up">Catching up on missing moves…</string>
     <string name="game_sending">Sending…</string>
     <string name="game_not_sent">Not sent</string>
+    <string name="game_unsent">Your last message for this game was not sent. Please try again.</string>
     <string name="game_won_five">%s won with five in a row</string>
     <string name="game_won_resign">%s won: the other player resigned</string>
     <string name="game_won_timeout">%s won on time</string>

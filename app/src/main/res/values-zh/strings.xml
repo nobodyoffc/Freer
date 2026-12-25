@@ -3561,6 +3561,7 @@
     <string name="game_catching_up">正在补齐缺失的棋步…</string>
     <string name="game_sending">发送中…</string>
     <string name="game_not_sent">未发送</string>
+    <string name="game_unsent">这一局你的上一条消息未能发出，请重试。</string>
     <string name="game_won_five">%s 五子连珠获胜</string>
     <string name="game_won_resign">%s 获胜：对方认输</string>
     <string name="game_won_timeout">%s 获胜：对方超时</string>

@@ -261,8 +261,9 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
         boolean over = s == SquareGames.Status.ENDED || s == SquareGames.Status.ABANDONED;
 
         if (getSupportActionBar() != null) getSupportActionBar().setTitle(GameText.title(this, game));
-        status.setText(sending != null && sending.content().op != GameContent.Op.SUPPORT
-                ? getString(R.string.game_sending) : GameText.status(this, game, me, now));
+        String line = sending != null && sending.content().op != GameContent.Op.SUPPORT
+                ? getString(R.string.game_sending) : GameText.status(this, game, me, now);
+        status.setText(board.isUnsent(gameId) ? getString(R.string.game_unsent) + "\n" + line : line);
 
         boolean started = game != null && game.black() != null;
         players.setVisibility(started ? View.VISIBLE : View.GONE);

@@ -57,6 +57,8 @@ public final class GameBoard {
     private final Map<String, Square> squares = new HashMap<>();
     /** By game: one act of ours at a time. */
     private final Map<String, Pending> pending = new HashMap<>();
+    /** By game: the message id of our last act there, if it was given up. */
+    private final Map<String, String> unsent = new HashMap<>();
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
 
     public GameBoard(Store store, Executor listenerExecutor) {
@@ -90,6 +92,8 @@ public final class GameBoard {
                 square.clock.sent(item.time(), mine.sentAt);
                 pending.remove(c.gameId);
             }
+            // Given up, yet it had arrived.
+            unsent.remove(c.gameId, item.messageId());
             opened = c.op == GameContent.Op.CHALLENGE && item.sender().equals(GameContent.challengerOf(c.gameId))
                     && !hasChallenge(square, c.gameId);
             if (!add(square, c, item)) return Noted.IGNORED;
@@ -153,6 +157,7 @@ public final class GameBoard {
         synchronized (this) {
             if (pending.containsKey(c.gameId)) return false;
             pending.put(c.gameId, new Pending(messageId, squareId, c, now));
+            unsent.remove(c.gameId);
         }
         changed(squareId, c.gameId);
         return true;
@@ -165,6 +170,7 @@ public final class GameBoard {
             for (Pending p : pending.values()) if (p.messageId.equals(messageId)) gone = p;
             if (gone == null) return;
             pending.remove(gone.content.gameId);
+            unsent.put(gone.content.gameId, messageId);
         }
         changed(gone.squareId, gone.content.gameId);
     }
@@ -172,6 +178,11 @@ public final class GameBoard {
     /** What of ours is on its way for a game, or null. */
     public synchronized Pending pending(String gameId) {
         return pending.get(gameId);
+    }
+
+    /** Whether our last act in a game was given up, so the user must do it again. */
+    public synchronized boolean isUnsent(String gameId) {
+        return unsent.containsKey(gameId);
     }
 
     // ---- inside ----

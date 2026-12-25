@@ -85,11 +85,14 @@ public class GameBoardTest {
         assertEquals("nothing to do while it is sent", 0, board.awaiting(SQ, B, 5).size());
         board.failed("other");
         assertNotNull(board.pending(G1));
+        assertFalse(board.isUnsent(G1));
         board.failed("m9");
         assertNull(board.pending(G1));
+        assertTrue("and the user is told", board.isUnsent(G1));
         assertEquals("", board.game(SQ, G1).moves());
 
         assertTrue(board.sending(SQ, "m9", move, 5));
+        assertFalse("tried again", board.isUnsent(G1));
         note(9, B, GameContent.move(G1, "hh"));
         assertNull(board.pending(G1));
         assertEquals("hh", board.game(SQ, G1).moves());
