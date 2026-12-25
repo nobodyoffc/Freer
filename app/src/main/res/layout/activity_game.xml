@@ -244,18 +244,9 @@
         android:id="@+id/game_input_row"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
+        android:gravity="center_vertical|end"
         android:orientation="horizontal"
         android:padding="6dp">
-
-        <ImageButton
-            android:id="@+id/btn_back"
-            style="@style/ImageButtonStyle"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:layout_margin="2dp"
-            android:contentDescription="@string/back"
-            android:src="@drawable/ic_back" />
 
         <EditText
             android:id="@+id/game_input"
@@ -275,8 +266,18 @@
             android:id="@+id/game_send"
             android:layout_width="44dp"
             android:layout_height="44dp"
+            android:layout_marginEnd="10dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/send"
             android:src="@drawable/ic_send" />
+
+        <ImageButton
+            android:id="@+id/btn_back"
+            style="@style/ImageButtonStyle"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_margin="2dp"
+            android:contentDescription="@string/back"
+            android:src="@drawable/ic_back" />
     </LinearLayout>
 </LinearLayout>
