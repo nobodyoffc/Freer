@@ -76,7 +76,7 @@ public final class MessageAmend {
      */
     public static boolean canAmend(ImMessage original, String myFid, long now) {
         if (original == null || myFid == null || !original.isOutgoing(myFid)) return false;
-        if (original.isWithdrawn() || isAmend(original)) return false;
+        if (original.isWithdrawn() || isAmend(original) || original.getContentType() == ContentType.GAME) return false;
         if (!original.hasFudpId() || original.getTimestamp() == null) return false;
         MessageStatus s = original.getStatus();
         if (s == MessageStatus.PENDING || s == MessageStatus.FAILED) return false;
@@ -123,6 +123,7 @@ public final class MessageAmend {
         if (original == null || !isAmend(op)) return false;
         if (original.getId() == null || !original.getId().equals(op.getRequestId())) return false;
         if (isAmend(original)) return false;
+        if (original.getContentType() == ContentType.GAME) return false; // no undo (GAME_SPEC §3)
         if (op.getSenderId() == null || !op.getSenderId().equals(original.getSenderId())) return false;
         if (op.getType() != original.getType()) return false;
         if (op.getTargetId() == null || !op.getTargetId().equals(original.getTargetId())) return false;

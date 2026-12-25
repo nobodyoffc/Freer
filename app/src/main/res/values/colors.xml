@@ -53,4 +53,15 @@
 	<!-- Messaging colors -->
 	<color name="white_transparent">#B3FFFFFF</color>
 	<color name="red">#FF0000</color>
+
+    <!-- Gomoku board -->
+    <color name="game_board">#E8C48A</color>
+    <color name="game_board_line">#7A5A2E</color>
+    <color name="game_stone_black">#1C1C1C</color>
+    <color name="game_stone_white">#FAFAFA</color>
+    <color name="game_stone_edge">#6B5330</color>
+    <color name="game_mark">#E53935</color>
+    <color name="game_card">#FFFFFF</color>
+    <!-- The stone beside a player's name, on the page rather than on the board -->
+    <color name="game_legend_edge">#6B5330</color>
 </resources>

@@ -95,7 +95,7 @@ public class SquareHandler extends BaseHandler {
             // Prefer sending directly to the square's DOCK (cheaper, no relay hop)
             OrgDockInfo orgDock = getOrgDockClient(SQUARE, squareId);
             if (orgDock != null) {
-                DockItem dockItem = orgDock.client.dockPut(data, recipients, null, null, "IM");
+                DockItem dockItem = orgDock.client.dockPut(data, recipients, daysToKeep(message), null, "IM");
                 if (dockItem != null && dockItem.getId() != null) {
                     message.setDockId(dockItem.getId());
                     message.setDockUrl(orgDock.dockUrl);
@@ -150,7 +150,7 @@ public class SquareHandler extends BaseHandler {
                 notifyError("DOCK service not available. Configure DOCK in home settings.");
                 return SendResult.RETRY_TRANSIENT;
             }
-            DockItem dockItem = dockClient.dockPut(data, recipients, null, targetDockUrl, "IM");
+            DockItem dockItem = dockClient.dockPut(data, recipients, daysToKeep(message), targetDockUrl, "IM");
 
             if (dockItem != null && dockItem.getId() != null) {
                 message.setDockId(dockItem.getId());
@@ -173,6 +173,17 @@ public class SquareHandler extends BaseHandler {
         }
     }
     
+    /** Days the DOCK should keep a message, or null for its default. */
+    private java.util.function.Function<ImMessage, Integer> keepDays;
+
+    public void setKeepDays(java.util.function.Function<ImMessage, Integer> keepDays) {
+        this.keepDays = keepDays;
+    }
+
+    private Integer daysToKeep(ImMessage message) {
+        return keepDays == null ? null : keepDays.apply(message);
+    }
+
     @Override
     public void handleIncoming(ImMessage message) {
         if (message == null) return;
@@ -342,6 +353,21 @@ public class SquareHandler extends BaseHandler {
         return square.getMembers().contains(fid);
     }
     
+    /** Read the square from the chain again, whatever is cached. Null when it cannot be read. */
+    public Square rereadSquare(String squareId) {
+        if (fapiClient == null || squareId == null) return null;
+        try {
+            Square square = fapiClient.entityById(SQUARE, Square.class, squareId);
+            if (square == null) return null;
+            square.setOnChain(true);
+            saveSquare(square);
+            return square;
+        } catch (Exception e) {
+            TimberLogger.w(TAG, "Failed to read square again: %s", e.getMessage());
+            return null;
+        }
+    }
+
     /**
      * Get cached square or fetch.
      */

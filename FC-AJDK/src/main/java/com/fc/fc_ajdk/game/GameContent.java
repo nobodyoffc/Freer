@@ -83,6 +83,10 @@ public final class GameContent {
         this.side = side;
     }
 
+    public static boolean isGameId(String id) {
+        return id != null && GAME_ID.matcher(id).matches();
+    }
+
     /** The FID that opened the game. */
     public static String challengerOf(String gameId) {
         return gameId.substring(0, gameId.indexOf('.'));

@@ -2,6 +2,7 @@ package com.fc.freer.im.dock;
 
 import android.util.Base64;
 
+import com.fc.fc_ajdk.data.fcData.ContentType;
 import com.fc.fc_ajdk.data.fcData.DeliveryMethod;
 import com.fc.fc_ajdk.data.fcData.DockItem;
 import com.fc.fc_ajdk.data.fcData.ImMessage;
@@ -55,6 +56,13 @@ public class DockItemRouter {
         this.inboundGuard = guard;
     }
 
+    /** Whether a DOCK URL is the one serving a Square, by its id. */
+    private java.util.function.BiPredicate<String, String> gameDockCheck;
+
+    public void setGameDockCheck(java.util.function.BiPredicate<String, String> check) {
+        this.gameDockCheck = check;
+    }
+
     public interface UnknownItemCallback {
         void onUnknownDockItem(DockItem item);
     }
@@ -98,7 +106,7 @@ public class DockItemRouter {
             }
 
             try {
-                if (routeSingleItem(item)) {
+                if (routeSingleItem(item, dockUrl)) {
                     processed++;
                 }
                 markProcessed(item.getId());
@@ -110,19 +118,19 @@ public class DockItemRouter {
         return processed;
     }
 
-    private boolean routeSingleItem(DockItem item) {
+    private boolean routeSingleItem(DockItem item, String dockUrl) {
         String dataType = item.getDataType();
 
         if (DATA_TYPE_IM.equals(dataType)
                 || DATA_TYPE_SYMKEY_REQ.equals(dataType)
                 || DATA_TYPE_SYMKEY.equals(dataType)) {
-            return routeImItem(item);
+            return routeImItem(item, dockUrl);
         } else {
             return routeUnknownItem(item);
         }
     }
 
-    private boolean routeImItem(DockItem item) {
+    private boolean routeImItem(DockItem item, String dockUrl) {
         String dataBase64 = item.getDataBase64();
         if (dataBase64 == null || dataBase64.isEmpty()) {
             TimberLogger.w(TAG, "IM dock item %s has no data", item.getId());
@@ -139,6 +147,16 @@ public class DockItemRouter {
 
             message.setDockId(item.getId());
             message.setDeliveryMethod(DeliveryMethod.DOCK_STORED);
+            message.setDockTime(item.getCreateTime());
+
+            // A game runs on its Square's DOCK's clock (GAME_SPEC §4), so a copy put on
+            // another DOCK counts for nothing. Dropped before the guard remembers it: the
+            // real one must still be taken in.
+            if (message.getContentType() == ContentType.GAME
+                    && (gameDockCheck == null || !gameDockCheck.test(message.getTargetId(), dockUrl))) {
+                TimberLogger.w(TAG, "Dropped a game message for %s from another DOCK, %s", message.getTargetId(), dockUrl);
+                return false;
+            }
 
             if (inboundGuard != null && !inboundGuard.admit(message, item.getRecipients())) {
                 return false;
