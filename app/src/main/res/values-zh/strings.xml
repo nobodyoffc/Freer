@@ -3541,7 +3541,12 @@
     <string name="game_notice_for_older_apps">我开了一局五子棋。更新 Freer 即可对弈或观战。</string>
     <string name="game_your_move">对局轮到你走了</string>
     <string name="game_your_move_in">轮到你走：%1$s 对 %2$s（%3$s）</string>
-    <string name="game_start_title">开一局五子棋</string>
+    <string name="game_games">游戏</string>
+    <string name="game_unknown">对局</string>
+    <string name="game_start">开一局</string>
+    <string name="game_gomoku_about">五子连珠即胜。应战者执黑先行，广场里人人可观战。</string>
+    <string name="game_running_in">“%s”中正在进行</string>
+    <string name="game_none_running">这里暂时没有进行中的对局。</string>
     <string name="game_clock_live">快棋：每步 2 分钟</string>
     <string name="game_clock_slow">慢棋：每步 24 小时</string>
     <string name="game_title_live">五子棋 · 快棋</string>

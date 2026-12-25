@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -138,6 +139,25 @@ public final class GameBoard {
             }
         }
         return result;
+    }
+
+    /** The games of a Square being played, then those waiting for a player; the latest active first. */
+    public synchronized List<SquareGames.Game> running(String squareId, long now) {
+        List<SquareGames.Game> playing = new ArrayList<>(), open = new ArrayList<>();
+        long dockNow = dockTime(squareId, now);
+        for (String gameId : new ArrayList<>(square(squareId).items.keySet())) {
+            SquareGames.Game g = game(squareId, gameId);
+            if (g == null) continue;
+            SquareGames.Status s = g.statusAt(dockNow);
+            if (s == SquareGames.Status.PLAYING) playing.add(g);
+            else if (s == SquareGames.Status.OPEN) open.add(g);
+        }
+        Comparator<SquareGames.Game> latest = Comparator.comparingLong(SquareGames.Game::lastTime).reversed()
+                .thenComparing(g -> g.id);
+        playing.sort(latest);
+        open.sort(latest);
+        playing.addAll(open);
+        return playing;
     }
 
     /** The Square's DOCK's time when this phone's clock says {@code now}. */

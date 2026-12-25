@@ -9,16 +9,12 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import androidx.appcompat.app.AlertDialog;
-
 import com.fc.fc_ajdk.data.fcData.ImType;
 import com.fc.fc_ajdk.data.feipData.Square;
-import com.fc.fc_ajdk.game.GameContent;
 import com.fc.fc_ajdk.game.SquareGames;
 import com.fc.freer.R;
 import com.fc.freer.im.ImManager;
 import com.fc.freer.nobody.NobodyUi;
-import com.fc.freer.utils.DialogUtils;
 import com.fc.freer.utils.ToastUtils;
 
 import java.util.List;
@@ -33,19 +29,19 @@ public final class GameActions {
      * A nobody may not, since anyone could move in its name (GAME_SPEC §2).
      */
     public static boolean canPlayIn(ImManager im, ImType type, String targetId) {
-        return im != null && type == ImType.SQUARE && im.getGameBoard() != null && im.getSquareHandler() != null
-                && im.getSquareHandler().isMember(targetId, im.getLiveFid()) && !NobodyUi.isNobody(im.getLiveFid());
+        return hasGames(im, type, targetId) && !NobodyUi.isNobody(im.getLiveFid());
     }
 
-    /** Ask for the clock, then post the challenge. */
-    public static void askAndChallenge(Activity activity, ImManager im, String squareId) {
-        DialogUtils.show(new AlertDialog.Builder(activity)
-                .setTitle(R.string.game_start_title)
-                .setItems(new CharSequence[]{activity.getString(R.string.game_clock_live),
-                        activity.getString(R.string.game_clock_slow)}, (d, which) ->
-                        send(activity, im, squareId, GameContent.challenge(GameContent.newGameId(im.getLiveFid()),
-                                which == 0 ? GameContent.Clock.LIVE : GameContent.Clock.SLOW, null, null)))
-                .setNegativeButton(R.string.cancel, null));
+    /** Whether this chat has a Games page: a Square of ours. A nobody can still watch there. */
+    public static boolean hasGames(ImManager im, ImType type, String targetId) {
+        return im != null && type == ImType.SQUARE && im.getGameBoard() != null && im.getSquareHandler() != null
+                && im.getSquareHandler().isMember(targetId, im.getLiveFid());
+    }
+
+    /** The Square's games: start one, or go to one being played. */
+    public static void openGames(Activity activity, String squareId) {
+        activity.startActivity(new Intent(activity, GamesActivity.class)
+                .putExtra(GamesActivity.EXTRA_SQUARE_ID, squareId));
     }
 
     static boolean send(Context context, ImManager im, String squareId, String json) {
@@ -83,6 +79,9 @@ public final class GameActions {
                 row.setPadding(pad, pad, pad, pad);
                 row.setBackgroundResource(R.drawable.container_outline);
                 row.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_chevron_right, 0);
+                // The icon is plain black, which is lost on a dark page.
+                androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(row,
+                        android.content.res.ColorStateList.valueOf(activity.getColor(R.color.hint)));
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                 lp.topMargin = pad / 2;

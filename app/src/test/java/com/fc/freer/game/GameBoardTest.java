@@ -115,4 +115,33 @@ public class GameBoardTest {
         fast.arrived(9100, 9000);
         assertEquals("the phone's clock was set", 9200, fast.at(9100));
     }
+
+    @Test
+    public void runningListsGamesInPlayThenOpenOnes() {
+        String g3 = B + ".00000000000000b1";
+        start();
+        note(3, A, GameContent.challenge(G2, GameContent.Clock.LIVE, null, null));
+        note(4, B, GameContent.challenge(g3, GameContent.Clock.SLOW, null, null));
+        assertEquals(List.of(G1, g3, G2), ids(5));
+        note(6, A, GameContent.accept(g3));
+        assertEquals("the latest active first", List.of(g3, G1, G2), ids(7));
+        note(8, B, GameContent.resign(G1));
+        assertEquals(List.of(g3, G2), ids(9));
+        assertEquals("nobody accepted in time", List.of(g3), ids(3 + GameContent.Clock.LIVE.acceptMs + 1));
+    }
+
+    private List<String> ids(long now) {
+        List<String> ids = new ArrayList<>();
+        for (SquareGames.Game g : board.running(SQ, now)) ids.add(g.id);
+        return ids;
+    }
+
+    /** What a later Freer adds must still show here as a card asking for an update. */
+    @Test
+    public void aGameNotKnownHereStillOpensACard() {
+        String chess = GameContent.challenge(G1, GameContent.Clock.LIVE, null, null).replace("gomoku", "chess");
+        assertEquals(GameBoard.Noted.OPENED, note(1, A, chess));
+        assertEquals(SquareGames.Status.UNSUPPORTED, board.game(SQ, G1).status());
+        assertEquals(0, board.running(SQ, 2).size());
+    }
 }

@@ -3593,7 +3593,12 @@
     <string name="game_notice_for_older_apps">I opened a Gomoku game. Update Freer to play or watch.</string>
     <string name="game_your_move">Your move in a game</string>
     <string name="game_your_move_in">Your move: %1$s vs %2$s, in %3$s</string>
-    <string name="game_start_title">Start a Gomoku game</string>
+    <string name="game_games">Games</string>
+    <string name="game_unknown">Game</string>
+    <string name="game_start">Start a game</string>
+    <string name="game_gomoku_about">Five in a row wins. Whoever accepts plays black, and everyone here can watch.</string>
+    <string name="game_running_in">Now in %s</string>
+    <string name="game_none_running">No game is being played here now.</string>
     <string name="game_clock_live">Live: 2 minutes a move</string>
     <string name="game_clock_slow">Slow: 24 hours a move</string>
     <string name="game_title_live">Gomoku · Live</string>

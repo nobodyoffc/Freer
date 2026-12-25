@@ -35,7 +35,9 @@ final class GameText {
     private GameText() {}
 
     static String title(Context context, SquareGames.Game game) {
-        if (game == null || game.clock == null) return context.getString(R.string.game_gomoku);
+        if (game == null) return context.getString(R.string.game_gomoku);
+        // A game this version does not know, so not to be called Gomoku.
+        if (game.clock == null) return context.getString(R.string.game_unknown);
         return context.getString(game.clock == GameContent.Clock.LIVE
                 ? R.string.game_title_live : R.string.game_title_slow);
     }
@@ -115,6 +117,12 @@ final class GameText {
                 if (fid.equals(avatar.getTag())) showName(nameView, fid, me);
             });
         });
+    }
+
+    /** Find the CIDs of {@code fids}, for {@link #name} to show from then on. */
+    static void lookUp(java.util.Collection<String> fids) {
+        NobodyUi.resolveAsync(java.util.List.copyOf(fids));
+        for (String fid : fids) LOOKUPS.execute(() -> MessageAdapter.resolveCid(fid));
     }
 
     /** The FID's avatar, handed over on the main thread; null when it cannot be made. */

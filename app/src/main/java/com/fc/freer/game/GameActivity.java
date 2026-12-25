@@ -47,8 +47,6 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
     public static final String EXTRA_GAME_ID = "game_id";
 
     private static final int CHAT_ROWS = 50;
-    /** The board's share of the screen's height, which shrinks with the keyboard open. */
-    private static final float BOARD_SHARE = 0.48f;
 
     private String squareId, gameId, me;
     private ImManager im;
@@ -164,12 +162,12 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
         chat.setAdapter(chatAdapter);
         send.setOnClickListener(v -> say());
         boolean member = im.getSquareHandler() != null && im.getSquareHandler().isMember(squareId, me);
-        findViewById(R.id.game_input_row).setVisibility(member ? View.VISIBLE : View.GONE);
+        // The row itself stays: it also holds Back.
+        input.setVisibility(member ? View.VISIBLE : View.GONE);
+        send.setVisibility(member ? View.VISIBLE : View.GONE);
+        findViewById(R.id.btn_back).setOnClickListener(v -> finish());
 
-        View root = findViewById(R.id.game_root);
-        root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-            if (b - t != ob - ot) v.post(() -> boardView.setMaxSize(Math.round((b - t) * BOARD_SHARE)));
-        });
+        GameScreenFit.attach(findViewById(R.id.game_root));
     }
 
     @Override

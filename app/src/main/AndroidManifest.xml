@@ -1093,6 +1093,11 @@
             android:windowSoftInputMode="adjustResize"/>
 
         <activity
+            android:name="com.fc.freer.game.GamesActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"/>
+
+        <activity
             android:name="com.fc.freer.game.GameActivity"
             android:exported="false"
             android:screenOrientation="portrait"

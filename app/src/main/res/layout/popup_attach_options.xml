@@ -16,12 +16,12 @@
         android:textSize="14sp"
         android:background="?android:attr/selectableItemBackground" />
 
-    <!-- Only in a Square the user can post to (GAME_SPEC) -->
+    <!-- Only in a Square the user is a member of (GAME_SPEC) -->
     <TextView
-        android:id="@+id/option_gomoku"
+        android:id="@+id/option_games"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="@string/game_gomoku"
+        android:text="@string/game_games"
         android:padding="12dp"
         android:textSize="14sp"
         android:background="?android:attr/selectableItemBackground"

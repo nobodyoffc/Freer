@@ -1653,12 +1653,12 @@ public class ChatActivity extends BaseCryptoActivity
             launchFilePicker();
         });
 
-        View gomoku = menuView.findViewById(R.id.option_gomoku);
-        if (com.fc.freer.game.GameActions.canPlayIn(imManager, imType, targetId)) {
-            gomoku.setVisibility(View.VISIBLE);
-            gomoku.setOnClickListener(v -> {
+        View games = menuView.findViewById(R.id.option_games);
+        if (com.fc.freer.game.GameActions.hasGames(imManager, imType, targetId)) {
+            games.setVisibility(View.VISIBLE);
+            games.setOnClickListener(v -> {
                 popup.dismiss();
-                com.fc.freer.game.GameActions.askAndChallenge(this, imManager, targetId);
+                com.fc.freer.game.GameActions.openGames(this, targetId);
             });
         }
 
