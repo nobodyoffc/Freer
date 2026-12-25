@@ -41,6 +41,8 @@ import com.fc.freer.im.handler.TeamHandler;
 import com.fc.freer.manager.DatabaseManager;
 
 import com.fc.fc_ajdk.core.crypto.Hash;
+import com.fc.fc_ajdk.game.GameContent;
+import com.fc.fc_ajdk.game.SquareGames;
 import com.fc.fc_ajdk.data.fcData.Hat;
 import com.fc.fc_ajdk.utils.Hex;
 import com.fc.fc_ajdk.utils.JsonUtils;
@@ -417,6 +419,7 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
         dockRouter.setHandlers(p2pHandler, squareHandler, teamHandler, roomHandler);
         inboundGuard = new InboundGuard(liveFid, messagesDb);
         dockRouter.setInboundGuard(inboundGuard);
+        startGames();
         int pruned = inboundGuard.prune();
         if (pruned > 0) TimberLogger.d(TAG, "Forgot %d replay records past retention", pruned);
 
@@ -981,7 +984,7 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
         boolean isReceipt = message.getContentType() == ContentType.RECEIPT;
 
         if (!isReceipt && !isRoomControlType(message.getContentType())
-                && !isTeamNotification(message) && !isMeetingControl(message)) {
+                && !isTeamNotification(message) && !isMeetingControl(message) && !isGameControl(message)) {
             messagesDb.put(message.getId(), message);
             addToConversationIndex(message);
             updateConversation(message);
@@ -1996,6 +1999,167 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
         return false;
     }
 
+    // ========== Square games (GAME_SPEC) ==========
+
+    /** Every Square's games on this device. */
+    private com.fc.freer.game.GameBoard gameBoard;
+    /** The chat whose screen is in front, if any. */
+    private volatile String activeChatId;
+    /** When each Square's members were last read from the chain for an unknown sender. */
+    private final Map<String, Long> squareRereadAt = new HashMap<>();
+    private static final long SQUARE_REREAD_MS = 10_000;
+    /** A slow game can outlast the DOCK's default; without these two nobody new could follow it. */
+    private static final int SLOW_GAME_KEEP_DAYS = 30;
+
+    public com.fc.freer.game.GameBoard getGameBoard() {
+        return gameBoard;
+    }
+
+    private void startGames() {
+        gameBoard = new com.fc.freer.game.GameBoard(new com.fc.freer.game.GameBoard.Store() {
+            @Override
+            public Map<String, String> load(String squareId) {
+                return messagesDb.getAllFromMap("games_" + squareId);
+            }
+
+            @Override
+            public void put(String squareId, String key, String value) {
+                messagesDb.putInMap("games_" + squareId, key, value);
+            }
+
+            @Override
+            public void clear(String squareId) {
+                messagesDb.clearMap("games_" + squareId);
+            }
+        }, mainHandler::post);
+        dockRouter.setGameDockCheck(dockRegistry::isSquareDock);
+        squareHandler.setKeepDays(message -> {
+            if (message.getContentType() != ContentType.GAME) return null;
+            GameContent c = GameContent.parse(message.getContent());
+            if (c == null) return null;
+            if (c.op == GameContent.Op.CHALLENGE) {
+                return c.clock == GameContent.Clock.SLOW ? SLOW_GAME_KEEP_DAYS : null;
+            }
+            if (c.op != GameContent.Op.ACCEPT) return null;
+            SquareGames.Game game = gameBoard.game(message.getTargetId(), c.gameId);
+            return game != null && game.clock == GameContent.Clock.SLOW ? SLOW_GAME_KEEP_DAYS : null;
+        });
+    }
+
+    /** A game message that is no chat row: everything but a CHALLENGE, and the line for older apps. */
+    private static boolean isGameControl(ImMessage message) {
+        if (isGameNotice(message)) return true;
+        if (message.getContentType() != ContentType.GAME) return false;
+        GameContent c = GameContent.parse(message.getContent());
+        return c == null || c.op != GameContent.Op.CHALLENGE;
+    }
+
+    /** The text sent beside a challenge for apps that do not know games. */
+    private static boolean isGameNotice(ImMessage message) {
+        return message.getType() == ImType.SQUARE && message.getContentType() == ContentType.TEXT
+                && GameContent.isGameId(message.getThreadId());
+    }
+
+    /**
+     * Send a game act of ours to a Square. A challenge becomes its card at
+     * once; anything else shows as on its way until the DOCK returns it.
+     *
+     * @return false when it is not valid, or another for the same game is still on its way
+     */
+    public boolean sendGame(String squareId, String json) {
+        GameContent c = GameContent.parse(json);
+        if (c == null || gameBoard == null || fudpNode == null) return false;
+        ImMessage message = ImMessage.createGame(liveFid, squareId, json);
+        message.setIdFromLong(fudpNode.generateMessageId());
+        if (!gameBoard.sending(squareId, message.getId(), c, System.currentTimeMillis())) return false;
+        send(message);
+        if (c.op == GameContent.Op.CHALLENGE) {
+            for (ImListener l : listeners) l.onMessageReceived(message);
+            ImMessage notice = ImMessage.createText(ImType.SQUARE, liveFid, squareId,
+                    context.getString(R.string.game_notice_for_older_apps));
+            notice.setThreadId(c.gameId);
+            send(notice);
+        }
+        return true;
+    }
+
+    /**
+     * A GAME message from its Square's DOCK, signature checked. Our own come
+     * back this way too, and only then count: the DOCK's time is what orders
+     * them. A new game's challenge becomes its card in the chat.
+     */
+    private void handleGameMessage(ImMessage message) {
+        String squareId = message.getTargetId();
+        String sender = message.getSenderId();
+        if (gameBoard == null || message.getType() != ImType.SQUARE || squareId == null || sender == null
+                || message.getId() == null || message.getDockTime() == null || message.getDockId() == null) {
+            return;
+        }
+        boolean own = sender.equals(liveFid);
+        if (!own && !isSquareMember(squareId, sender)) {
+            TimberLogger.w(TAG, "Game message in %s from %s, who is not a member: dropped", squareId, sender);
+            return;
+        }
+        GameContent c = GameContent.parse(message.getContent());
+        if (c == null) return;
+        long now = System.currentTimeMillis();
+        com.fc.freer.game.GameBoard.Noted noted = gameBoard.note(squareId, new SquareGames.Item(message.getDockId(),
+                message.getDockTime(), sender, message.getId(), message.getContent()), now);
+
+        if (noted == com.fc.freer.game.GameBoard.Noted.OPENED) {
+            ImMessage row = messagesDb.get(message.getId());
+            if (row == null) {
+                message.setUnread(!own);
+                message.setStatus(MessageStatus.DELIVERED);
+                deliverMessage(message);
+            } else if (own && !Boolean.TRUE.equals(row.getDeleted())) {
+                row.setStatus(MessageStatus.DELIVERED);
+                messagesDb.put(row.getId(), row);
+                mainHandler.post(() -> {
+                    for (ImListener l : listeners) l.onMessageSent(row);
+                });
+            }
+        } else if (noted == com.fc.freer.game.GameBoard.Noted.CHANGED && !own
+                && (c.op == GameContent.Op.MOVE || c.op == GameContent.Op.ACCEPT)) {
+            SquareGames.Game game = gameBoard.game(squareId, c.gameId);
+            if (game != null && liveFid.equals(game.toMove()) && !squareId.equals(activeChatId)
+                    && game.statusAt(gameBoard.dockTime(squareId, now)) == SquareGames.Status.PLAYING) {
+                noteMyMove(squareId);
+            }
+        }
+    }
+
+    /** It is my turn in a game of a Square not on screen: count it on the Square's row. */
+    private void noteMyMove(String squareId) {
+        Conversation conv = conversationsDb.get(ImType.SQUARE.name() + "_" + squareId);
+        if (conv == null) return;
+        conv.incrementUnread();
+        conv.setLastMessageContent(context.getString(R.string.game_your_move));
+        conv.setLastMessageSenderName(null);
+        conv.setLastActiveAt(System.currentTimeMillis());
+        conversationsDb.put(conv.getId(), conv);
+        mainHandler.post(() -> {
+            for (ImListener l : listeners) l.onConversationUpdated(conv);
+        });
+    }
+
+    /**
+     * Whether a FID is a member of a Square, reading the Square again when this
+     * device's copy says no: it may have just joined (FIMP3 §8.2). At most every
+     * 10 s, so strangers' posts cannot make us ask for each one. When the
+     * chain cannot be read, the member's post is kept rather than lost.
+     */
+    private boolean isSquareMember(String squareId, String fid) {
+        if (squareHandler.isMember(squareId, fid)) return true;
+        long now = System.currentTimeMillis();
+        Long last = squareRereadAt.get(squareId);
+        if (last != null && now - last < SQUARE_REREAD_MS) return false;
+        Square square = squareHandler.rereadSquare(squareId);
+        if (square == null || square.getMembers() == null) return true;
+        squareRereadAt.put(squareId, now);
+        return square.getMembers().contains(fid);
+    }
+
     // ========== Message Queue.MessageSender Implementation ==========
     
     @Override
@@ -2405,6 +2569,13 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
                 return;
             }
 
+            if (message.getContentType() == ContentType.GAME) {
+                handleGameMessage(message);
+                return;
+            }
+            // The line beside a challenge is for apps that do not know games.
+            if (isGameNotice(message)) return;
+
             if (handleHistoryMessage(message)) {
                 return;
             }
@@ -2749,6 +2920,10 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
                     message.setIdFromLong(fudpMessageId);
                 }
 
+                // Only the Square's DOCK gives a game message its time (GAME_SPEC §4). Dropped
+                // before the guard remembers it: the DOCK's copy must still be taken in.
+                if (message.getContentType() == ContentType.GAME) return;
+
                 if (inboundGuard != null && !inboundGuard.admit(message, null)) {
                     return;
                 }
@@ -2784,6 +2959,7 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
             TimberLogger.d(TAG, "Team notification sent silently: target=%s", message.getTargetId());
             return;
         }
+        if (isGameControl(message)) return; // on the board once the DOCK returns it
         
         executor.execute(() -> {
             if (message.getStatus() == null || message.getStatus() == MessageStatus.PENDING) {
@@ -2818,10 +2994,13 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
                     message.getRequestId(), message.getTargetId(), reason);
             return;
         }
+        if (isGameNotice(message)) return; // the challenge itself went its own way
+        if (message.getContentType() == ContentType.GAME && gameBoard != null) gameBoard.failed(message.getId());
 
         executor.execute(() -> {
             message.setStatus(MessageStatus.FAILED);
-            if (!isRoomControlType(message.getContentType()) && !isLocallyDeleted(message.getId())) {
+            if (!isRoomControlType(message.getContentType()) && !isGameControl(message)
+                    && !isLocallyDeleted(message.getId())) {
                 messagesDb.put(message.getId(), message);
             }
 
@@ -3269,6 +3448,8 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
                 
                 if (messages != null) {
                     for (ImMessage msg : messages) {
+                        // Left for the scheduler, which knows their DOCK and time.
+                        if (msg.getContentType() == ContentType.GAME || isGameNotice(msg)) continue;
                         if (inboundGuard != null
                                 && !inboundGuard.admit(msg, Collections.singletonList(targetId))) {
                             continue;
@@ -3529,6 +3710,7 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
      * Call when the user enters a chat that uses DOCK delivery.
      */
     public void setActiveChatDock(ImType imType, String targetId) {
+        activeChatId = targetId;
         if (dockRegistry == null || dockScheduler == null) return;
 
         if (imType == ImType.P2P) {
@@ -3582,6 +3764,7 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
      * Clear all priority docks. Call when the user leaves the chat.
      */
     public void clearActiveChatDock() {
+        activeChatId = null;
         if (dockScheduler != null) {
             dockScheduler.clearPriorityDock();
             applyMeetingDocks(); // a meeting still running keeps its own
@@ -3626,6 +3809,8 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
         if (messagesDb.getListNames().contains(convKey)) {
             messagesDb.clearList(convKey);
         }
+
+        if (type == ImType.SQUARE && gameBoard != null) gameBoard.forget(targetId);
 
         // The ledger goes with the conversation and only with it: keeping a map of who could
         // read a chat that has been erased is its own disclosure (FIMP §9.7). The outstanding

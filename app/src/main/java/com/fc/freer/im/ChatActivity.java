@@ -1653,6 +1653,15 @@ public class ChatActivity extends BaseCryptoActivity
             launchFilePicker();
         });
 
+        View games = menuView.findViewById(R.id.option_games);
+        if (com.fc.freer.game.GameActions.hasGames(imManager, imType, targetId)) {
+            games.setVisibility(View.VISIBLE);
+            games.setOnClickListener(v -> {
+                popup.dismiss();
+                com.fc.freer.game.GameActions.openGames(this, targetId);
+            });
+        }
+
         popup.showAsDropDown(attachButton);
     }
 
@@ -1878,10 +1887,11 @@ public class ChatActivity extends BaseCryptoActivity
         if (message.getContentType() == ContentType.RECEIPT) return;
         
         if (isMessageForThisChat(message)) {
-            // Except a meeting card: the meeting posts it, not this screen, so it is not here yet.
+            // Except a meeting's or a game's card: this screen does not post it, so it is not here yet.
             if ((imType == ImType.SQUARE || imType == ImType.TEAM || imType == ImType.ROOM)
                     && liveFid != null && liveFid.equals(message.getSenderId())
-                    && message.getContentType() != ContentType.CALL) {
+                    && message.getContentType() != ContentType.CALL
+                    && message.getContentType() != ContentType.GAME) {
                 TimberLogger.d(TAG, "Ignoring self-sent group message: id=%s", message.getId());
                 return;
             }
@@ -4455,6 +4465,7 @@ public class ChatActivity extends BaseCryptoActivity
         if (imManager != null) {
             imManager.addListener(this);
             imManager.setActiveChatDock(imType, targetId);
+            catchUpSquareMessages();
 
             retryFailedDocksForCurrentChat();
             checkDockSoon();
@@ -4468,6 +4479,14 @@ public class ChatActivity extends BaseCryptoActivity
                 }
             }
         }
+    }
+
+    /** Back from a game's screen: show what the Square said, and any new game, while this one was paused. */
+    private void catchUpSquareMessages() {
+        if (imType != ImType.SQUARE || imManager == null || messages.isEmpty()) return;
+        List<ImMessage> newest = imManager.getMessages(imType, targetId, 1, null, null);
+        if (newest.isEmpty() || newest.get(0).getId() == null) return;
+        if (adapter.positionOf(newest.get(0).getId()) < 0) loadMessages();
     }
 
     private void retryFailedDocksForCurrentChat() {

@@ -168,4 +168,18 @@ public class MessageAmendTest {
         assertEquals("00000000000000a1", op.getRequestId());
         assertNull(op.getEditHistory());
     }
+
+    @Test
+    public void aGameIsNeitherEditedNorWithdrawn() {
+        ImMessage text = ImMessage.createText(ImType.SQUARE, "me", "square", "hi");
+        ImMessage game = ImMessage.createGame("me", "square", "{}");
+        for (ImMessage m : new ImMessage[] {text, game}) {
+            m.setId("0000000000000001");
+            m.setStatus(MessageStatus.SENT);
+            long now = m.getTimestamp() + 1000;
+            boolean isText = m == text;
+            assertEquals(isText, MessageAmend.canAmend(m, "me", now));
+            assertEquals(isText, MessageAmend.isValidFor(m, MessageAmend.createWithdraw(m, "", now)));
+        }
+    }
 }

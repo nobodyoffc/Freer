@@ -132,7 +132,15 @@ public enum ContentType {
      * the signalling. Also used, never sent, for those local call records.
      * The Mac client must use the same ordinal.
      */
-    CALL;
+    CALL,
+
+    /**
+     * A move or other act in a Square game (GAME_SPEC §3): content is JSON
+     * with an {@code op}. Counts only from the Square's own DOCK, which gives
+     * it its place in time. Only a game's CHALLENGE is a chat row, its card.
+     * The Mac client must use the same ordinal.
+     */
+    GAME;
 
     public static ContentType fromString(String value) {
         if (value == null) return null;

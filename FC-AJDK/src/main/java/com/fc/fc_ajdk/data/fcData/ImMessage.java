@@ -107,6 +107,8 @@ public class ImMessage extends FcEntity {
     private Long withdrawnAt;
     /** The DOCK holding this message's item, so its author can delete it there. */
     private String dockUrl;
+    /** When the DOCK stored it, ms (local-only). Set as it is fetched; a sender cannot choose it. */
+    private Long dockTime;
 
     /** One earlier version of an edited message. */
     public static class Edition {
@@ -251,6 +253,16 @@ public class ImMessage extends FcEntity {
         return msg;
     }
     
+    /** Create a GAME message for a Square (GAME_SPEC §3): {@code json} is a GameContent. */
+    public static ImMessage createGame(String senderId, String squareId, String json) {
+        ImMessage msg = createBase(ImType.SQUARE, senderId, squareId, ContentType.GAME);
+        msg.setContent(json);
+        return msg;
+    }
+
+    public Long getDockTime() { return dockTime; }
+    public void setDockTime(Long dockTime) { this.dockTime = dockTime; }
+
     /**
      * Create a CALL message (VOICE_SPEC §3): {@code json} is a call signal, or,
      * for a local call record that is never sent, the record.

@@ -106,6 +106,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.MessageV
         this.announcers = announcers != null ? announcers : java.util.Collections.emptySet();
     }
 
+    /** A FID's CID from this device or the server, or null. Not for the main thread. */
+    public static String resolveCid(String fid) {
+        return MessageViewHolder.resolveCid(fid);
+    }
+
     /** Light up the row of {@code messageId} once, the next time it is drawn. */
     public void flash(String messageId) {
         this.flashId = messageId;
@@ -330,6 +335,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.MessageV
         private final LinearLayout outgoingContainer;
         private final TextView systemMessage;
         private final View meetingCard;
+        /** Made the first time this row shows a game. */
+        private com.fc.freer.game.GameCardView gameCard;
         private final TextView meetingCardTitle, meetingCardDetail;
         private final android.widget.Button meetingCardJoin;
         private final ImageView senderAvatar;
@@ -375,6 +382,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.MessageV
                   CharSequence sealedRow) {
             // Rows are recycled: only a meeting's row shows the card.
             meetingCard.setVisibility(View.GONE);
+            if (gameCard != null) gameCard.setVisibility(View.GONE);
             String senderId = message.getSenderId();
             boolean isSystemMessage = senderId == null || senderId.isEmpty();
 
@@ -383,6 +391,20 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.MessageV
                 outgoingContainer.setVisibility(View.GONE);
                 systemMessage.setVisibility(View.VISIBLE);
                 systemMessage.setText(message.getContent() != null ? message.getContent() : "");
+                return;
+            }
+
+            // A Square game is a centred card that follows the game (GAME_SPEC §2).
+            if (message.getContentType() == ContentType.GAME) {
+                incomingContainer.setVisibility(View.GONE);
+                outgoingContainer.setVisibility(View.GONE);
+                systemMessage.setVisibility(View.GONE);
+                if (gameCard == null) {
+                    gameCard = (com.fc.freer.game.GameCardView)
+                            ((android.view.ViewStub) itemView.findViewById(R.id.game_card_stub)).inflate();
+                }
+                gameCard.setVisibility(View.VISIBLE);
+                gameCard.bind(message, owner.liveFid);
                 return;
             }
 
