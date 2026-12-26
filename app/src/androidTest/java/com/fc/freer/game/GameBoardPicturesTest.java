@@ -12,12 +12,15 @@ import android.view.View;
 
 import androidx.test.platform.app.InstrumentationRegistry;
 
+import com.fc.fc_ajdk.game.GameContent;
 import com.fc.fc_ajdk.game.GameKind;
+import com.fc.fc_ajdk.game.SquareGames;
 
 import org.junit.Test;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.util.ArrayList;
 import java.util.List;
 
 /** Boards as drawn: taps land on the squares named, and pictures to look at are left in the app's files. */
@@ -72,6 +75,33 @@ public class GameBoardPicturesTest {
             v = board(night, GameKind.XIANGQI, "h2e2h9g7e2e6", false);
             save(v, "xiangqi_check" + end);
             save(board(night, GameKind.GOMOKU, "hhihhiiihjijhkikhl", false), "gomoku" + end);
+        }
+    }
+
+    @Test
+    public void results() throws Exception {
+        String a = "FEk41Kqjar45fLDriztUDTUkdki7mmcjWK", b = "F86zoAvNaQxEuYyvQssV5WxEzapNaiDtTW", id = a + ".00000000000000a1";
+        GameKind k = GameKind.CHESS;
+        String[][] ends = {{b, GameContent.resign(k, id)}, {a, GameContent.draw(k, id, 0), b, GameContent.draw(k, id, 0)}};
+        String[] viewers = {a, b, "FTqiqAyXHnK7uDTXzMap3acvqADK4ZGzts"};
+        GameText.Outcome[] outcomes = {GameText.Outcome.WON, GameText.Outcome.LOST, GameText.Outcome.WATCHED};
+        Context app = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        for (int e = 0; e < 2; e++) {
+            List<SquareGames.Item> items = new ArrayList<>();
+            items.add(new SquareGames.Item("1", 1, a, "1", GameContent.challenge(k, id, GameContent.Clock.SLOW, null, null)));
+            items.add(new SquareGames.Item("2", 2, b, "2", GameContent.accept(k, id)));
+            for (int i = 0; i < ends[e].length; i += 2) items.add(new SquareGames.Item("3" + i, 3 + i, ends[e][i], "3" + i, ends[e][i + 1]));
+            SquareGames.Game game = SquareGames.replay(items).get(id);
+            for (int v = 0; v < 3; v++) {
+                assertEquals(e == 1 ? GameText.Outcome.DRAWN : outcomes[v], GameText.outcome(game, viewers[v]));
+                Configuration c = new Configuration(app.getResources().getConfiguration());
+                c.setLocale(v == 1 ? java.util.Locale.CHINESE : java.util.Locale.ENGLISH);
+                GameResultView view = new GameResultView(app.createConfigurationContext(c), game, viewers[v]);
+                view.setTime(1.8f);
+                view.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2000, View.MeasureSpec.EXACTLY));
+                view.layout(0, 0, 1080, 2000);
+                save(view, "result_" + e + "_" + v);
+            }
         }
     }
 

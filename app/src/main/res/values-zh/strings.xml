@@ -3597,6 +3597,11 @@
     <string name="game_tap_to_move">选子</string>
     <string name="game_hint_piece">请点击圈出的棋子</string>
     <string name="game_hint_square">请点击标出的位置</string>
+    <string name="game_result_won">你赢了！</string>
+    <string name="game_result_lost">你输了</string>
+    <string name="game_result_resigned">你认输了</string>
+    <string name="game_result_drawn">和棋</string>
+    <string name="game_result_other">%s 获胜</string>
     <string name="game_tap_square">落子</string>
     <string name="game_check">将军！%s</string>
     <string name="game_promote">兵升变为</string>

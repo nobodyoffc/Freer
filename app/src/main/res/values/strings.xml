@@ -3649,6 +3649,11 @@
     <string name="game_tap_to_move">Pick a piece</string>
     <string name="game_hint_piece">Tap one of the ringed pieces</string>
     <string name="game_hint_square">Tap one of the marked squares</string>
+    <string name="game_result_won">You won!</string>
+    <string name="game_result_lost">You lost</string>
+    <string name="game_result_resigned">You resigned</string>
+    <string name="game_result_drawn">A draw</string>
+    <string name="game_result_other">%s won</string>
     <string name="game_tap_square">Pick a square</string>
     <string name="game_check">Check! %s</string>
     <string name="game_promote">Promote the pawn to</string>

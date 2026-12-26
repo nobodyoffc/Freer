@@ -127,6 +127,8 @@ public class GameCardView extends LinearLayout implements GameBoard.Listener {
             players.setVisibility(GONE);
             boardView.setVisibility(GONE);
             open.setVisibility(GONE);
+            status.setTextColor(getContext().getColor(R.color.hint));
+            status.setTypeface(null, android.graphics.Typeface.NORMAL);
             status.setText(sending ? getContext().getString(R.string.game_sending)
                     : message.getStatus() == MessageStatus.FAILED ? getContext().getString(R.string.game_not_sent)
                     : GameText.status(getContext(), null, me, now));
@@ -135,7 +137,7 @@ public class GameCardView extends LinearLayout implements GameBoard.Listener {
             return;
         }
 
-        status.setText(GameText.status(getContext(), game, me, now));
+        GameText.showStatus(status, game, GameText.status(getContext(), game, me, now), me, R.color.hint);
         boolean started = game.first() != null;
         players.setVisibility(started ? VISIBLE : GONE);
         boardView.setVisibility(started ? VISIBLE : GONE);

@@ -73,6 +73,49 @@ public final class GameText {
         return pieces != null && pieces.position(game.moves()).check;
     }
 
+    /** How an ended game went for the user. */
+    enum Outcome { WON, LOST, DRAWN, WATCHED }
+
+    static Outcome outcome(SquareGames.Game game, String me) {
+        if (game.winner() == null) return Outcome.DRAWN;
+        if (!game.isPlayer(me)) return Outcome.WATCHED;
+        return game.winner().equals(me) ? Outcome.WON : Outcome.LOST;
+    }
+
+    static int colourOf(Outcome outcome) {
+        return switch (outcome) {
+            case WON, WATCHED -> R.color.game_result_won;
+            case LOST -> R.color.game_result_lost;
+            case DRAWN -> R.color.game_result_drawn;
+        };
+    }
+
+    static String resultTitle(Context context, SquareGames.Game game, String me) {
+        return switch (outcome(game, me)) {
+            case WON -> context.getString(R.string.game_result_won);
+            case LOST -> context.getString(game.end() == SquareGames.End.RESIGN
+                    ? R.string.game_result_resigned : R.string.game_result_lost);
+            case DRAWN -> context.getString(R.string.game_result_drawn);
+            case WATCHED -> context.getString(R.string.game_result_other, name(context, game.winner(), me));
+        };
+    }
+
+    /** Why it ended. Whoever resigned knows, and is only told who won. */
+    static String resultReason(Context context, SquareGames.Game game, String me) {
+        if (outcome(game, me) == Outcome.LOST && game.end() == SquareGames.End.RESIGN) {
+            return context.getString(R.string.game_result_other, name(context, game.winner(), me));
+        }
+        return ended(context, game, me);
+    }
+
+    /** Show the status; the result of an ended game stands out. */
+    static void showStatus(TextView view, SquareGames.Game game, String text, String me, int plainColour) {
+        boolean ended = game != null && game.status() == SquareGames.Status.ENDED;
+        view.setText(ended ? resultTitle(view.getContext(), game, me) + "\n" + text : text);
+        view.setTextColor(view.getContext().getColor(ended ? colourOf(outcome(game, me)) : plainColour));
+        view.setTypeface(null, ended ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+    }
+
     /** Whose offer of a draw stands, in words, or null. */
     private static String drawOffer(Context context, SquareGames.Game game, String me) {
         String by = game.drawOfferedBy();
@@ -109,30 +152,33 @@ public final class GameText {
             case REPLACED: return context.getString(R.string.game_replaced);
             case ABANDONED: return context.getString(R.string.game_abandoned);
             case UNSUPPORTED: return context.getString(R.string.game_unsupported);
-            case ENDED: {
-                String who = name(context, game.winner(), me);
-                return switch (game.end()) {
-                    case FIVE -> context.getString(R.string.game_won_five, who);
-                    case FULL -> context.getString(R.string.game_draw);
-                    case CHECKMATE -> context.getString(R.string.game_won_checkmate, who);
-                    case STALEMATE -> game.winner() == null ? context.getString(R.string.game_draw_stalemate)
-                            : context.getString(R.string.game_won_stalemate, who);
-                    case PERPETUAL_CHECK -> context.getString(R.string.game_won_perpetual, who);
-                    case MATERIAL -> context.getString(R.string.game_draw_material);
-                    case REPETITION -> context.getString(R.string.game_draw_repetition);
-                    case NO_PROGRESS -> context.getString(R.string.game_draw_no_progress);
-                    case TOO_LONG -> context.getString(R.string.game_draw_too_long);
-                    case AGREED -> context.getString(R.string.game_draw_agreed);
-                    case RESIGN -> context.getString(R.string.game_won_resign, who);
-                    case TIMEOUT -> context.getString(R.string.game_won_timeout, who);
-                };
-            }
+            case ENDED: return resultReason(context, game, me);
             default: {
                 String line = turn(context, game, me, now), offer = drawOffer(context, game, me);
                 if (isCheck(game)) line = context.getString(R.string.game_check, line);
                 return offer == null ? line : line + "\n" + offer;
             }
         }
+    }
+
+    /** How a game ended. */
+    private static String ended(Context context, SquareGames.Game game, String me) {
+        String who = name(context, game.winner(), me);
+        return switch (game.end()) {
+            case FIVE -> context.getString(R.string.game_won_five, who);
+            case FULL -> context.getString(R.string.game_draw);
+            case CHECKMATE -> context.getString(R.string.game_won_checkmate, who);
+            case STALEMATE -> game.winner() == null ? context.getString(R.string.game_draw_stalemate)
+                    : context.getString(R.string.game_won_stalemate, who);
+            case PERPETUAL_CHECK -> context.getString(R.string.game_won_perpetual, who);
+            case MATERIAL -> context.getString(R.string.game_draw_material);
+            case REPETITION -> context.getString(R.string.game_draw_repetition);
+            case NO_PROGRESS -> context.getString(R.string.game_draw_no_progress);
+            case TOO_LONG -> context.getString(R.string.game_draw_too_long);
+            case AGREED -> context.getString(R.string.game_draw_agreed);
+            case RESIGN -> context.getString(R.string.game_won_resign, who);
+            case TIMEOUT -> context.getString(R.string.game_won_timeout, who);
+        };
     }
 
     /** Whose move it is, and the time left. */

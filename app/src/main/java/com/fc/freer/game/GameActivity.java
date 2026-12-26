@@ -35,7 +35,9 @@ import com.fc.freer.utils.ToastUtils;
 import com.fc.freer.utils.ToolbarUtils;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
@@ -47,6 +49,9 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
     public static final String EXTRA_GAME_ID = "game_id";
 
     private static final int CHAT_ROWS = 50;
+    private static final long RESULT_FRESH_MS = 24 * 3_600_000L;
+    /** The ends shown since the app started, by user and game. */
+    private static final Set<String> RESULTS_SHOWN = new HashSet<>();
 
     private ImType type;
     /** The chat, and its name on the board. */
@@ -68,6 +73,8 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
     private final List<ImMessage> messages = new ArrayList<>();
     private MessageAdapter chatAdapter;
 
+    /** Whether the game was still going on while this screen was open. */
+    private boolean sawPlaying;
     private final MovePicker picker = new MovePicker();
     /** Once over: how many moves the slider shows. */
     private int replayTo = -1;
@@ -282,6 +289,16 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
         }
     }
 
+    /** The end, once: as it happens, or to a player who was away when it did. */
+    private void showResult(SquareGames.Game game, boolean playing, boolean ended, long now) {
+        sawPlaying |= playing;
+        if (!ended || !(sawPlaying || game.isPlayer(me) && now - game.lastTime() < RESULT_FRESH_MS)
+                || !RESULTS_SHOWN.add(me + "|" + gameId)) {
+            return;
+        }
+        new GameResultView(this, game, me).showOver(findViewById(android.R.id.content));
+    }
+
     private boolean mayPlay() {
         return GameActions.canPlayIn(im, type, targetId);
     }
@@ -300,7 +317,9 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
         if (getSupportActionBar() != null) getSupportActionBar().setTitle(GameText.title(this, game, sending == null ? null : sending.content().kind));
         String line = sending != null && sending.content().op != GameContent.Op.SUPPORT
                 ? getString(R.string.game_sending) : GameText.status(this, game, me, now);
-        status.setText(board.isUnsent(gameId) ? getString(R.string.game_unsent) + "\n" + line : line);
+        GameText.showStatus(status, game, board.isUnsent(gameId) ? getString(R.string.game_unsent) + "\n" + line : line,
+                me, R.color.text);
+        showResult(game, playing, s == SquareGames.Status.ENDED, now);
 
         boolean started = game != null && game.first() != null;
         players.setVisibility(started ? View.VISIBLE : View.GONE);

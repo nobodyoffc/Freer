@@ -28,6 +28,7 @@ together.
 - **Sides:** the second player sees a Chess or Xiangqi board from their own side; everyone else from the first player's. The last move and a king in check are marked.
 - **Draw:** a player can offer one, and the other can agree. An offer shows on the card and the board, without a notification.
 - **End:** the card shows the winner and how the game ended, with **Replay** and **Rematch**.
+- **The result** also fills the game's screen for 5 seconds, or until a tap: confetti for a win, grey for a loss or a resignation, blue for a draw, and the winner's name for a spectator. It is shown as the game ends, or when a player next opens a game that ended in the last 24 hours.
 - **Unread and notifications:** members are notified only of a new challenge, not of results. The two players are also told when it becomes their turn. Nothing else.
 - **Nobody FIDs:** the app offers them no play or support button, since anyone can sign as them.
 

@@ -59,6 +59,9 @@
     <color name="game_board_dark">#B98A56</color>
     <color name="game_piece_red">#B71C1C</color>
     <color name="game_disc">#FBEFD5</color>
+    <color name="game_result_won">#C77700</color>
+    <color name="game_result_lost">#546E7A</color>
+    <color name="game_result_drawn">#1976D2</color>
     <color name="game_board_line">#7A5A2E</color>
     <color name="game_stone_black">#1C1C1C</color>
     <color name="game_stone_white">#FAFAFA</color>
