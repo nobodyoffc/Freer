@@ -80,6 +80,8 @@ public final class SquareGames {
         private End end;
         private String winner;
         private boolean firstOffers, secondOffers;
+        /** Whose offer was declined since the last move. */
+        private boolean firstDeclined, secondDeclined;
         private final Set<String> firstSupporters = new LinkedHashSet<>();
         private final Set<String> secondSupporters = new LinkedHashSet<>();
         private final List<String> heldFirst = new ArrayList<>();
@@ -120,7 +122,20 @@ public final class SquareGames {
 
         /** Whether {@code fid} may offer a draw, or agree to the other player's offer. */
         public boolean canDraw(String fid, long now) {
-            return statusAt(now) == Status.PLAYING && isPlayer(fid) && !fid.equals(drawOfferedBy());
+            return statusAt(now) == Status.PLAYING && isPlayer(fid) && !fid.equals(drawOfferedBy())
+                    && (drawOfferedBy() != null || !isDrawDeclined(fid));
+        }
+
+        /** Whether {@code fid} may decline the other player's offer, on either player's turn. */
+        public boolean canDecline(String fid, long now) {
+            return statusAt(now) == Status.PLAYING && isPlayer(fid) && drawOfferedBy() != null
+                    && !fid.equals(drawOfferedBy());
+        }
+
+        /** Whether {@code fid}'s offer was declined in this position: it may not be repeated before a move. */
+        public boolean isDrawDeclined(String fid) {
+            return status == Status.PLAYING && fid != null
+                    && (fid.equals(first) ? firstDeclined : fid.equals(second) && secondDeclined);
         }
 
         /** When the latest event of the game itself was stored: challenge, accept, move or end. */
@@ -221,6 +236,12 @@ public final class SquareGames {
                     else secondOffers = true;
                     if (firstOffers && secondOffers) finish(End.AGREED, null, time);
                 }
+                case DECLINE -> {
+                    if (!canDecline(sender, time) || c.n != moveCount()) return;
+                    if (firstOffers) firstDeclined = true;
+                    else secondDeclined = true;
+                    firstOffers = secondOffers = false;
+                }
                 case CLAIM -> {
                     if (canClaim(sender, time) && c.n == moveCount()) finish(End.TIMEOUT, sender, time);
                 }
@@ -251,6 +272,7 @@ public final class SquareGames {
                 // An offer stands until the other player moves.
                 if (several || firstMoved) secondOffers = false;
                 if (several || !firstMoved) firstOffers = false;
+                firstDeclined = secondDeclined = false;
                 moves = next;
                 lastTime = time;
                 heldFirst.removeIf(this::isPast);

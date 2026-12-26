@@ -3663,10 +3663,12 @@
     <string name="game_knight">Knight</string>
     <string name="game_offer_draw">Offer a draw</string>
     <string name="game_agree_draw">Agree to a draw</string>
-    <string name="game_offer_draw_confirm">Offer a draw? The offer stands until your opponent moves.</string>
+    <string name="game_offer_draw_confirm">Offer a draw? The offer stands until your opponent moves or declines.</string>
     <string name="game_agree_draw_confirm">Agree to a draw? The game ends with no winner.</string>
-    <string name="game_draw_offered">%s offers a draw. To decline, just move.</string>
+    <string name="game_draw_offered">%s offers a draw. Agree or decline.</string>
     <string name="game_draw_offered_other">%s offers a draw</string>
+    <string name="game_decline_draw">Decline the draw</string>
+    <string name="game_draw_declined">Your offer of a draw was declined</string>
     <string name="game_draw_offered_mine">You offered a draw</string>
     <string name="game_won_checkmate">%s won by checkmate</string>
     <string name="game_won_stalemate">%s won: the other player cannot move</string>

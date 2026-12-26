@@ -66,7 +66,7 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
     private View players;
     private GameBoardView boardView;
     private SeekBar replay;
-    private Button accept, cancel, place, claim, draw, resign, rematch;
+    private Button accept, cancel, place, claim, draw, decline, resign, rematch;
     private RecyclerView chat;
     private EditText input;
 
@@ -129,6 +129,7 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
         place = findViewById(R.id.game_place);
         claim = findViewById(R.id.game_claim);
         draw = findViewById(R.id.game_draw);
+        decline = findViewById(R.id.game_decline);
         resign = findViewById(R.id.game_resign);
         rematch = findViewById(R.id.game_rematch);
         chat = findViewById(R.id.game_chat);
@@ -145,6 +146,10 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
             if (game != null) act(GameContent.claim(game.kind, gameId, game.moveCount()));
         });
         draw.setOnClickListener(v -> draw());
+        decline.setOnClickListener(v -> {
+            SquareGames.Game game = board.game(chatKey, gameId);
+            if (game != null) act(GameContent.decline(game.kind, gameId, game.moveCount()));
+        });
         resign.setOnClickListener(v -> DialogUtils.show(new AlertDialog.Builder(this)
                 .setMessage(R.string.game_resign_confirm)
                 .setPositiveButton(R.string.game_resign, (d, w) -> act(k -> GameContent.resign(k, gameId)))
@@ -370,6 +375,7 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
         show(claim, playing && idle && may && game.canClaim(me, now - GameText.CLAIM_MARGIN_MS));
         show(draw, playing && idle && may && game.canDraw(me, now));
         draw.setText(playing && game.drawOfferedBy() != null ? R.string.game_agree_draw : R.string.game_offer_draw);
+        show(decline, idle && may && game != null && game.canDecline(me, now));
         show(resign, playing && idle && may && game.isPlayer(me));
         show(rematch, may && s == SquareGames.Status.ENDED && game.isPlayer(me));
     }

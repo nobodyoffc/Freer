@@ -116,10 +116,10 @@ public final class GameText {
         view.setTypeface(null, ended ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
     }
 
-    /** Whose offer of a draw stands, in words, or null. */
+    /** Whose offer of a draw stands, or that the user's was declined, in words, or null. */
     private static String drawOffer(Context context, SquareGames.Game game, String me) {
         String by = game.drawOfferedBy();
-        if (by == null) return null;
+        if (by == null) return game.isDrawDeclined(me) ? context.getString(R.string.game_draw_declined) : null;
         if (by.equals(me)) return context.getString(R.string.game_draw_offered_mine);
         return context.getString(game.isPlayer(me) ? R.string.game_draw_offered : R.string.game_draw_offered_other,
                 name(context, by, me));

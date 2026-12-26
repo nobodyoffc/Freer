@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
  */
 public final class GameContent {
 
-    public enum Op { CHALLENGE, CANCEL, ACCEPT, MOVE, DRAW, RESIGN, CLAIM, SUPPORT }
+    public enum Op { CHALLENGE, CANCEL, ACCEPT, MOVE, DRAW, DECLINE, RESIGN, CLAIM, SUPPORT }
 
     public enum Clock {
         LIVE(10 * 60_000L, 2 * 60_000L),
@@ -65,7 +65,7 @@ public final class GameContent {
     public final FirstIs first;
     /** MOVE: the whole legal move list. */
     public final String moves;
-    /** CLAIM and DRAW: how many moves had been played. */
+    /** CLAIM, DRAW and DECLINE: how many moves had been played. */
     public final int n;
     /** SUPPORT. */
     public final Side side;
@@ -128,6 +128,13 @@ public final class GameContent {
     /** Offers a draw, or agrees to the one offered. */
     public static String draw(GameKind kind, String gameId, int n) {
         JsonObject o = base(kind, Op.DRAW, gameId);
+        o.addProperty("n", n);
+        return GSON.toJson(o);
+    }
+
+    /** Turns down the draw the other player offered. */
+    public static String decline(GameKind kind, String gameId, int n) {
+        JsonObject o = base(kind, Op.DECLINE, gameId);
         o.addProperty("n", n);
         return GSON.toJson(o);
     }
@@ -200,7 +207,7 @@ public final class GameContent {
                 case MOVE -> {
                     if (!kind.rules.isLegal(moves)) return null;
                 }
-                case CLAIM, DRAW -> {
+                case CLAIM, DRAW, DECLINE -> {
                     if (n == null || n < 0 || n > kind.rules.maxMoves()) return null;
                 }
                 case SUPPORT -> {

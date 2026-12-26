@@ -194,6 +194,15 @@
             android:visibility="gone" />
 
         <Button
+            android:id="@+id/game_decline"
+            style="@style/ButtonStyle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/game_decline_draw"
+            android:visibility="gone" />
+
+        <Button
             android:id="@+id/game_claim"
             style="@style/ButtonStyle"
             android:layout_width="0dp"
