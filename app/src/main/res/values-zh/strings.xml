@@ -3595,6 +3595,8 @@
     <string name="game_xiangqi_about">应战者执红先行。</string>
     <string name="game_move_it">确定</string>
     <string name="game_tap_to_move">选子</string>
+    <string name="game_hint_piece">请点击圈出的棋子</string>
+    <string name="game_hint_square">请点击标出的位置</string>
     <string name="game_tap_square">落子</string>
     <string name="game_check">将军！%s</string>
     <string name="game_promote">兵升变为</string>

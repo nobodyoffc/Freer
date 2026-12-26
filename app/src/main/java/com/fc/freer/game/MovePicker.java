@@ -4,6 +4,7 @@ import com.fc.fc_ajdk.game.Chess;
 import com.fc.fc_ajdk.game.PieceGame;
 import com.fc.fc_ajdk.game.SquareGames;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -24,6 +25,8 @@ final class MovePicker {
     private String chosen;
     private String picked;
     private String promoting;
+    /** Whether the pieces that can move are being shown. */
+    private boolean hinting;
 
     /** The move to be confirmed, or null. */
     String chosen() { return chosen; }
@@ -32,6 +35,7 @@ final class MovePicker {
     String picked() { return picked; }
 
     Tap tap(SquareGames.Game game, String me, String point, long now) {
+        hinting = false;
         if (game == null || me == null || !me.equals(game.toMove())) return Tap.MARKED;
         PieceGame pieces = game.kind.pieces();
         if (pieces == null) {
@@ -58,10 +62,26 @@ final class MovePicker {
         promoting = null;
     }
 
-    /** Where the piece picked up may go, while that is still to be chosen. */
+    /** Show which pieces can move, until the next tap. */
+    void hint() {
+        hinting = picked == null;
+    }
+
+    /** The squares to mark: where the piece picked up may go, or the pieces that can move when asked for. */
     List<String> targets(SquareGames.Game game) {
-        if (picked == null || chosen != null || game == null || game.kind.pieces() == null) return List.of();
-        return game.kind.pieces().position(game.moves()).targets(picked);
+        if (chosen != null || game == null || game.kind.pieces() == null) return List.of();
+        PieceGame pieces = game.kind.pieces();
+        PieceGame.Position position = pieces.position(game.moves());
+        if (picked != null) return position.targets(picked);
+        List<String> movable = new ArrayList<>();
+        if (!hinting) return movable;
+        for (int r = 0; r < pieces.ranks; r++) {
+            for (int f = 0; f < pieces.files; f++) {
+                String square = pieces.square(f, r);
+                if (!position.targets(square).isEmpty()) movable.add(square);
+            }
+        }
+        return movable;
     }
 
     /** Drop what can no longer be played. {@code myTurn}: whether I may move at all. */
@@ -75,5 +95,6 @@ final class MovePicker {
         chosen = null;
         picked = null;
         promoting = null;
+        hinting = false;
     }
 }

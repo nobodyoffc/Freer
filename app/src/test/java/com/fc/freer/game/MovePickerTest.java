@@ -72,6 +72,19 @@ public class MovePickerTest {
     }
 
     @Test
+    public void askedForAHintItShowsThePiecesThatCanMove() {
+        SquareGames.Game g = game(GameKind.CHESS);
+        assertEquals(List.of(), picker.targets(g));
+        picker.hint();
+        assertEquals("eight pawns and two knights", 10, picker.targets(g).size());
+        assertTrue(picker.targets(g).containsAll(List.of("b1", "g1", "e2")));
+        picker.tap(g, B, "e2", 9);
+        assertEquals(Set.of("e3", "e4"), Set.copyOf(picker.targets(g)));
+        picker.tap(g, B, "e2", 9);
+        assertEquals("not again by itself", List.of(), picker.targets(g));
+    }
+
+    @Test
     public void aPromotionAsksForThePiece() {
         String moves = "e2e4a7a6e4e5d7d5e5d6a6a5d6c7a5a4";
         List<String> lists = new ArrayList<>();

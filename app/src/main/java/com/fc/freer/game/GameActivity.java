@@ -132,7 +132,7 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
 
         accept.setOnClickListener(v -> act(k -> GameContent.accept(k, gameId)));
         cancel.setOnClickListener(v -> act(k -> GameContent.cancel(k, gameId)));
-        place.setOnClickListener(v -> placeChosen());
+        place.setOnClickListener(v -> onPlace());
         claim.setOnClickListener(v -> {
             SquareGames.Game game = board.game(chatKey, gameId);
             if (game != null) act(GameContent.claim(game.kind, gameId, game.moveCount()));
@@ -220,6 +220,17 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
             case PROMOTE -> askPromotion();
             case MARKED -> refresh();
         }
+    }
+
+    /** Until a move is chosen, the button says what to do next, and a tap on it shows where. */
+    private void onPlace() {
+        if (picker.chosen() != null) {
+            placeChosen();
+            return;
+        }
+        picker.hint();
+        ToastUtils.makeText(this, picker.picked() == null ? R.string.game_hint_piece : R.string.game_hint_square);
+        refresh();
     }
 
     private void askPromotion() {
@@ -330,8 +341,10 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
         show(accept, may && idle && game != null && game.canAccept(me, now));
         show(cancel, may && idle && s == SquareGames.Status.OPEN && me.equals(game.challenger));
         show(place, myTurn);
-        place.setEnabled(picker.chosen() != null);
         boolean pieces = kind.pieces() != null;
+        place.setEnabled(picker.chosen() != null || pieces);
+        // Buttons look the same when disabled, so a mere prompt is faded.
+        place.setAlpha(picker.chosen() != null ? 1f : 0.5f);
         place.setText(picker.chosen() != null ? pieces ? R.string.game_move_it : R.string.game_place
                 : !pieces ? R.string.game_tap_to_place
                 : picker.picked() != null ? R.string.game_tap_square : R.string.game_tap_to_move);
