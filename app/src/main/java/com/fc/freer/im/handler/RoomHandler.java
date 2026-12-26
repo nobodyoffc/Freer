@@ -19,6 +19,7 @@ import com.fc.fc_ajdk.fapi.client.FapiClient;
 import com.fc.fc_ajdk.utils.TimberLogger;
 import com.fc.freer.im.MessageQueue.SendResult;
 import com.fc.freer.im.KeyLedger;
+import com.fc.freer.R;
 import com.fc.freer.im.SealedRow;
 import com.fc.freer.im.SymkeyStore;
 import com.fc.freer.manager.DatabaseManager;
@@ -158,13 +159,16 @@ public class RoomHandler extends BaseHandler {
             // Fallback: resolve room's DOCK URL and forward via user's own DOCK
             String targetDockUrl = resolveRoomDockUrl(room);
 
-            // On our own DOCK a move would reach nobody, and never come back to us either.
-            if (targetDockUrl == null && message.getContentType() == ContentType.GAME) {
-                notifyError("Cannot find the room's DOCK");
-                return SendResult.RETRY_TRANSIENT;
+            // Never our own DOCK instead: the members do not read it, so the message
+            // would show as sent and reach nobody.
+            if (targetDockUrl == null) {
+                notifyError(context.getString(hasDockConfigured(room.getHome())
+                        ? R.string.im_dock_unresolvable
+                        : R.string.im_dock_not_configured));
+                return withoutDock(room.getHome());
             }
 
-            if (targetDockUrl != null && dockAvailabilityChecker != null
+            if (dockAvailabilityChecker != null
                     && !dockAvailabilityChecker.isDockReachable(targetDockUrl)) {
                 notifyError("Cannot reach room's DOCK server: " + targetDockUrl);
                 return SendResult.RETRY_TRANSIENT;
@@ -943,8 +947,9 @@ public class RoomHandler extends BaseHandler {
                     }
                 }
             }
-            // Room-channel fallback for members who are offline right now
-            if (symkeyStore != null && symkeyStore.hasSymkey(roomId)) {
+            // Room-channel fallback for members who are offline right now; a room
+            // without a DOCK has no channel, and says it to each member above.
+            if (symkeyStore != null && symkeyStore.hasSymkey(roomId) && hasDockConfigured(room.getHome())) {
                 controlSender.sendControl(ImMessage.createRoomDisband(
                         ImType.ROOM, liveFid, roomId, roomId));
             }
@@ -1230,6 +1235,15 @@ public class RoomHandler extends BaseHandler {
         loadRoomsIntoCache();
     }
     
+    /**
+     * What becomes of a message whose room's DOCK has no address. A DOCK that is
+     * named may only be out of reach of a lookup just now, so it is tried again;
+     * where none is named, waiting brings nothing.
+     */
+    static SendResult withoutDock(java.util.Map<String, String> home) {
+        return hasDockConfigured(home) ? SendResult.RETRY_TRANSIENT : SendResult.FAIL_PERMANENT;
+    }
+
     /**
      * Resolve the DOCK URL for a room using HomeServiceResolver.
      */
