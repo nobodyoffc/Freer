@@ -4,7 +4,7 @@ Small turn-based games played live in a Square or a Room. They are **Gomoku**,
 **Chess**, **Xiangqi** (Chinese chess) and **Go**. Two members play; every other member can watch, chat and show support for a side.
 
 Status: **Gomoku, Chess and Xiangqi work on all three platforms, in Squares and
-Rooms. Go is built on Android and still to be ported to Mac and iOS.** Nothing is
+Rooms. Go is tried on Android and built on Mac and iOS.** Nothing is
 released, so the format may still change. "The chat" below means the Square or
 Room a game is played in. The same file is kept in both repositories —
 `FreerForMac/GAME_SPEC.md` and `Freer/docs/GAME_SPEC.md` — so change both
@@ -197,8 +197,8 @@ The last move message of each player together prove all the moves, even after ol
 7. Rooms on Mac and iOS. Done 2026-12-26, tried on all three.
 8. Chess and Xiangqi with draw offers on Android. Done 2026-12-26.
 9. The same on Mac and iOS. Done 2026-12-26, tried on all three.
-10. Go on Android. Built 2026-12-26, to be tried.
-11. Go on Mac and iOS, then a game across all three.
+10. Go on Android. Done 2026-12-26.
+11. Go on Mac and iOS. Built 2026-12-26; a game across all three is still to be played.
 12. Release all three together.
 
 **Later:** avatar effects (glow for CD, age ring for birth height, win and loss animations) and games in P2P.
