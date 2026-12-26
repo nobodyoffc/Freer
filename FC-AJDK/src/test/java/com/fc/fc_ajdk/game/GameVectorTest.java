@@ -63,6 +63,10 @@ public class GameVectorTest {
             o.add("firstSupporters", new Gson().toJsonTree(g.supporters(GameContent.Side.FIRST).toArray()));
             o.add("secondSupporters", new Gson().toJsonTree(g.supporters(GameContent.Side.SECOND).toArray()));
             o.addProperty("catchingUp", g.isCatchingUp());
+            if (g.kind != null && g.kind.go() != null) {
+                o.addProperty("mark", g.dead());
+                o.addProperty("toMove", g.toMove());
+            }
             games.add(o);
         }
         return games;

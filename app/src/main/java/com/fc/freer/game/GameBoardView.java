@@ -10,7 +10,9 @@ import android.view.View;
 
 import androidx.annotation.Nullable;
 
+import com.fc.fc_ajdk.game.GameContent;
 import com.fc.fc_ajdk.game.GameKind;
+import com.fc.fc_ajdk.game.Go;
 import com.fc.fc_ajdk.game.Gomoku;
 import com.fc.fc_ajdk.game.PieceGame;
 import com.fc.freer.R;
@@ -27,7 +29,6 @@ public class GameBoardView extends View {
         void onPoint(String point);
     }
 
-    private static final int[] STARS = {3, 7, 11};
     private static final String CHESS_PIECES = "KQRBNP";
     private static final String CHESS_GLYPHS = "♚♛♜♝♞♟";
     /** Without it, phones draw the pawn as an emoji. */
@@ -45,9 +46,12 @@ public class GameBoardView extends View {
     private GameKind kind = GameKind.GOMOKU;
     private String moves = "";
     private boolean flipped;
-    /** Null for Gomoku. */
+    /** Null for Gomoku and Go. */
     @Nullable private PieceGame.Position position;
     private String winning = "";
+    /** Go: the dead stones, and the count with them taken off; null while it is not counted. */
+    @Nullable private String dead;
+    @Nullable private Go.Score count;
     /** A move chosen or on its way, drawn see-through. */
     @Nullable private String ghost;
     private boolean ghostChosen;
@@ -76,18 +80,28 @@ public class GameBoardView extends View {
         glyph.setTextAlign(Paint.Align.CENTER);
     }
 
-    /** @param flipped seen from the second player's side; Gomoku has no sides */
+    /** @param flipped seen from the second player's side; Gomoku and Go have no sides */
     public void show(GameKind kind, String moves, boolean flipped) {
         if (this.kind == kind && this.moves.equals(moves) && this.flipped == flipped && getContentDescription() != null) return;
         boolean reshaped = this.kind != kind;
         this.kind = kind;
         this.moves = moves;
-        this.flipped = flipped && kind != GameKind.GOMOKU;
+        this.flipped = flipped && kind.pieces() != null;
         position = kind.pieces() == null ? null : kind.pieces().position(moves);
+        dead = null;
+        count = null;
         winning = kind == GameKind.GOMOKU ? Gomoku.winningLine(moves) : "";
         setContentDescription(getContext().getString(R.string.game_board_description,
                 GameText.gameName(getContext(), kind), kind.rules.count(moves)));
         if (reshaped) requestLayout();
+        invalidate();
+    }
+
+    /** Go: show the count with these stones dead. Null: no count. Call after {@link #show}. */
+    public void setCount(@Nullable String dead) {
+        if (kind.go() == null || Objects.equals(this.dead, dead)) return;
+        this.dead = dead;
+        count = dead == null ? null : kind.go().position(moves).score(dead);
         invalidate();
     }
 
@@ -120,11 +134,11 @@ public class GameBoardView extends View {
     }
 
     private int columns() {
-        return kind.pieces() == null ? Gomoku.SIZE : kind.pieces().files;
+        return kind.go() != null ? kind.go().size : kind.pieces() == null ? Gomoku.SIZE : kind.pieces().files;
     }
 
     private int rows() {
-        return kind.pieces() == null ? Gomoku.SIZE : kind.pieces().ranks;
+        return kind.pieces() == null ? columns() : kind.pieces().ranks;
     }
 
     @Override
@@ -147,37 +161,66 @@ public class GameBoardView extends View {
         line.setStrokeWidth(Math.max(1f, cell / 28));
         edge.setStrokeWidth(Math.max(1f, cell / 24));
         switch (kind) {
-            case GOMOKU -> drawGomoku(canvas, cell);
+            case GOMOKU, GO9, GO19 -> drawStones(canvas, cell);
             case CHESS -> drawChessBoard(canvas, cell);
             case XIANGQI -> drawXiangqiBoard(canvas, cell);
         }
         if (position != null) drawPieces(canvas, cell);
     }
 
-    private void drawGomoku(Canvas canvas, float cell) {
+    /** Gomoku and Go: stones on the crossings of a square grid. */
+    private void drawStones(Canvas canvas, float cell) {
+        int size = columns();
         float first = cell / 2, last = getWidth() - cell / 2;
-        for (int i = 0; i < Gomoku.SIZE; i++) {
+        for (int i = 0; i < size; i++) {
             float at = first + i * cell;
             canvas.drawLine(first, at, last, at, line);
             canvas.drawLine(at, first, at, last, line);
         }
-        for (int c : STARS) {
-            for (int r : STARS) {
-                if ((c == 7) == (r == 7)) canvas.drawCircle(first + c * cell, first + r * cell, cell / 10, line);
+        int edgeStar = size == 9 ? 2 : 3, middle = size / 2;
+        for (int c : new int[]{edgeStar, middle, size - 1 - edgeStar}) {
+            for (int r : new int[]{edgeStar, middle, size - 1 - edgeStar}) {
+                // Only the large Go board has a star in the middle of each side.
+                if (size == 19 || (c == middle) == (r == middle)) canvas.drawCircle(first + c * cell, first + r * cell, cell / 10, line);
             }
         }
         int n = kind.rules.count(moves);
-        for (int i = 0; i < n; i++) {
-            String point = moves.substring(2 * i, 2 * i + 2);
-            stone(canvas, point, i % 2 == 0, 255, cell);
-            if (winning.isEmpty() ? i == n - 1 : isOn(winning, point)) {
-                canvas.drawCircle(x(point, cell), y(point, cell), cell / 7, mark);
+        String lastMove = n == 0 ? "" : moves.substring(2 * n - 2);
+        if (kind.go() != null) {
+            Go.Position now = kind.go().position(moves);
+            for (int r = 0; r < size; r++) {
+                for (int c = 0; c < size; c++) {
+                    String point = kind.go().point(c, r);
+                    GameContent.Side stone = now.stoneAt(point), owner = count == null ? null : count.owner()[r * size + c];
+                    boolean isDead = dead != null && isOn(dead, point);
+                    if (stone != null) stone(canvas, point, stone == GameContent.Side.FIRST, isDead ? 90 : 255, cell);
+                    if (owner != null && (stone == null || isDead)) held(canvas, point, owner == GameContent.Side.FIRST, cell);
+                }
+            }
+            if (count == null && !lastMove.isEmpty() && !lastMove.equals(Go.PASS)) {
+                canvas.drawCircle(x(lastMove, cell), y(lastMove, cell), cell / 7, mark);
+            }
+        } else {
+            for (int i = 0; i < n; i++) {
+                String point = moves.substring(2 * i, 2 * i + 2);
+                stone(canvas, point, i % 2 == 0, 255, cell);
+                if (winning.isEmpty() ? i == n - 1 : isOn(winning, point)) {
+                    canvas.drawCircle(x(point, cell), y(point, cell), cell / 7, mark);
+                }
             }
         }
-        if (ghost != null) {
+        if (ghost != null && !ghost.equals(Go.PASS)) {
             stone(canvas, ghost, n % 2 == 0, 140, cell);
             if (ghostChosen) ring(canvas, ghost, cell * 0.48f, cell);
         }
+    }
+
+    /** A small square: whose point it is in the count. */
+    private void held(Canvas canvas, String point, boolean black, float cell) {
+        float x = x(point, cell), y = y(point, cell), half = cell * 0.15f;
+        color(black ? blackColor : whiteColor, 255);
+        canvas.drawRect(x - half, y - half, x + half, y + half, fill);
+        canvas.drawRect(x - half, y - half, x + half, y + half, edge);
     }
 
     private static boolean isOn(String points, String point) {
@@ -327,12 +370,13 @@ public class GameBoardView extends View {
     private float y(String point, float cell) {
         int r = kind.pieces() == null ? point.charAt(1) - 'a'
                 : point.charAt(1) - kind.pieces().square(0, 0).charAt(1);
-        // Gomoku counts rows from the top, the others ranks from the first player's side.
+        // Gomoku and Go count rows from the top, the others ranks from the first player's side.
         return ((kind.pieces() == null || flipped ? r : rows() - 1 - r) + 0.5f) * cell;
     }
 
     /** The point in a column and row as drawn, both from 0. */
     private String pointAt(int c, int r) {
+        if (kind.go() != null) return kind.go().point(c, r);
         if (kind.pieces() == null) return Gomoku.point(c, r);
         return kind.pieces().square(flipped ? columns() - 1 - c : c, flipped ? r : rows() - 1 - r);
     }

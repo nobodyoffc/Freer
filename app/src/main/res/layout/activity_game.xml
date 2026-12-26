@@ -230,6 +230,33 @@
             android:visibility="gone" />
 
         <Button
+            android:id="@+id/game_pass"
+            style="@style/ButtonStyle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/game_go_pass"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/game_go_on"
+            style="@style/ButtonStyle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/game_go_play_on"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/game_dispute"
+            style="@style/ButtonStyle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/game_go_dispute"
+            android:visibility="gone" />
+
+        <Button
             android:id="@+id/game_place"
             style="@style/ButtonStyle"
             android:layout_width="0dp"

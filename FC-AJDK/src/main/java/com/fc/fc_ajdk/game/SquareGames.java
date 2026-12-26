@@ -58,7 +58,7 @@ public final class SquareGames {
         FIVE, FULL,
         /** Chess and Xiangqi. In Xiangqi a stalemate is lost, and so is perpetual check. */
         CHECKMATE, STALEMATE, MATERIAL, REPETITION, PERPETUAL_CHECK, NO_PROGRESS, TOO_LONG,
-        RESIGN, TIMEOUT, AGREED
+        SCORE, RESIGN, TIMEOUT, AGREED
     }
 
     /** One game. Read-only outside this class. */
@@ -82,6 +82,9 @@ public final class SquareGames {
         private boolean firstOffers, secondOffers;
         /** Whose offer was declined since the last move. */
         private boolean firstDeclined, secondDeclined;
+        /** Go: the dead stones marked in this position, or null; and whether they were disputed. */
+        private String dead;
+        private boolean disputed;
         private final Set<String> firstSupporters = new LinkedHashSet<>();
         private final Set<String> secondSupporters = new LinkedHashSet<>();
         private final List<String> heldFirst = new ArrayList<>();
@@ -120,9 +123,29 @@ public final class SquareGames {
             return status != Status.PLAYING ? null : firstOffers ? first : secondOffers ? second : null;
         }
 
-        /** Whether {@code fid} may offer a draw, or agree to the other player's offer. */
+        /** Go: the dead stones marked and not disputed, even after the end; or null. */
+        public String dead() { return disputed ? null : dead; }
+
+        /** Go: the two players could not agree in this position, and play goes on. */
+        public boolean isDisputed() { return disputed; }
+
+        /** Go: the dead stones are marked, and the other player is to agree or not. */
+        public boolean isMarked() { return status == Status.PLAYING && dead() != null; }
+
+        /** Go: whether {@code fid} may mark the dead stones. They may also play on. */
+        public boolean canMark(String fid, long now) {
+            return statusAt(now) == Status.PLAYING && kind.go() != null && dead == null
+                    && kind.go().position(moves).isPause() && fid != null && fid.equals(toMove());
+        }
+
+        /** Go: whether {@code fid} may agree to the dead stones marked, or dispute them. */
+        public boolean canJudge(String fid, long now) {
+            return statusAt(now) == Status.PLAYING && isMarked() && fid != null && fid.equals(toMove());
+        }
+
+        /** Whether {@code fid} may offer a draw, or agree to the other player's offer. Go has none: its count is never equal. */
         public boolean canDraw(String fid, long now) {
-            return statusAt(now) == Status.PLAYING && isPlayer(fid) && !fid.equals(drawOfferedBy())
+            return statusAt(now) == Status.PLAYING && kind.go() == null && isPlayer(fid) && !fid.equals(drawOfferedBy())
                     && (drawOfferedBy() != null || !isDrawDeclined(fid));
         }
 
@@ -160,10 +183,10 @@ public final class SquareGames {
             return fid != null && (fid.equals(first) || fid.equals(second));
         }
 
-        /** The FID to move, or null when nobody is. */
+        /** The FID waited for: to move, or in Go to judge the dead stones marked. Null when nobody is. */
         public String toMove() {
             if (status != Status.PLAYING) return null;
-            return BoardGame.sideOf(moveCount()) == Side.FIRST ? first : second;
+            return (BoardGame.sideOf(moveCount()) == Side.FIRST) != isMarked() ? first : second;
         }
 
         /** When the wait for an accept or a move runs out, or null when nothing is waited for. */
@@ -186,7 +209,8 @@ public final class SquareGames {
 
         /** The list to send for {@code fid} making {@code move}, or null if they may not. */
         public String movesWith(String fid, String move, long now) {
-            if (fid == null || move == null || statusAt(now) != Status.PLAYING || !fid.equals(toMove())) return null;
+            if (fid == null || move == null || statusAt(now) != Status.PLAYING || isMarked()
+                    || !fid.equals(toMove())) return null;
             String list = moves + move;
             return kind.rules.isLegal(list) && kind.rules.count(list) == moveCount() + 1 ? list : null;
         }
@@ -242,6 +266,21 @@ public final class SquareGames {
                     else secondDeclined = true;
                     firstOffers = secondOffers = false;
                 }
+                case MARK -> {
+                    if (!canMark(sender, time) || c.n != moveCount()
+                            || !kind.go().position(moves).isDead(c.dead)) return;
+                    dead = c.dead;
+                    lastTime = time;
+                }
+                case AGREE -> {
+                    if (!canJudge(sender, time) || c.n != moveCount()) return;
+                    finish(End.SCORE, kind.go().position(moves).score(dead).winner() == Side.FIRST ? first : second, time);
+                }
+                case DISPUTE -> {
+                    if (!canJudge(sender, time) || c.n != moveCount()) return;
+                    disputed = true;
+                    lastTime = time;
+                }
                 case CLAIM -> {
                     if (canClaim(sender, time) && c.n == moveCount()) finish(End.TIMEOUT, sender, time);
                 }
@@ -273,6 +312,8 @@ public final class SquareGames {
                 if (several || firstMoved) secondOffers = false;
                 if (several || !firstMoved) firstOffers = false;
                 firstDeclined = secondDeclined = false;
+                dead = null;
+                disputed = false;
                 moves = next;
                 lastTime = time;
                 heldFirst.removeIf(this::isPast);

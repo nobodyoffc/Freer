@@ -10,6 +10,7 @@ import android.widget.TextView;
 
 import com.fc.fc_ajdk.game.GameContent;
 import com.fc.fc_ajdk.game.GameKind;
+import com.fc.fc_ajdk.game.Go;
 import com.fc.fc_ajdk.game.PieceGame;
 import com.fc.fc_ajdk.game.SquareGames;
 import com.fc.freer.R;
@@ -50,6 +51,8 @@ public final class GameText {
             case GOMOKU -> R.string.game_gomoku;
             case CHESS -> R.string.game_chess;
             case XIANGQI -> R.string.game_xiangqi;
+            case GO9 -> R.string.game_go9;
+            case GO19 -> R.string.game_go19;
         });
     }
 
@@ -61,11 +64,11 @@ public final class GameText {
     /** The colours of the two players: the first, then the second. */
     static void bindColours(ImageView first, ImageView second, GameKind kind) {
         first.setImageResource(switch (kind) {
-            case GOMOKU -> R.drawable.game_stone_black;
+            case GOMOKU, GO9, GO19 -> R.drawable.game_stone_black;
             case CHESS -> R.drawable.game_stone_white;
             case XIANGQI -> R.drawable.game_stone_red;
         });
-        second.setImageResource(kind == GameKind.GOMOKU ? R.drawable.game_stone_white : R.drawable.game_stone_black);
+        second.setImageResource(kind == GameKind.GOMOKU || kind.go() != null ? R.drawable.game_stone_white : R.drawable.game_stone_black);
     }
 
     private static boolean isCheck(SquareGames.Game game) {
@@ -125,6 +128,34 @@ public final class GameText {
                 name(context, by, me));
     }
 
+    /** Go: what the players must know beside whose turn it is, or null. */
+    private static String goNote(Context context, SquareGames.Game game, String me) {
+        if (game.isMarked()) return count(context, game.kind.go().position(game.moves()).score(game.dead()));
+        Go.Position position = game.kind.go().position(game.moves());
+        if (game.isDisputed()) return context.getString(R.string.game_go_disputed);
+        if (position.isLastStage()) return context.getString(R.string.game_go_last_stage);
+        if (position.isPause() || !game.moves().endsWith(Go.PASS)) return null;
+        return context.getString(R.string.game_go_passed,
+                name(context, game.toMove().equals(game.first()) ? game.second() : game.first(), me));
+    }
+
+    /** Go: the points of each side. */
+    static String count(Context context, Go.Score score) {
+        return context.getString(R.string.game_go_count, score.first(), score.second(),
+                context.getString(score.leadHalves() > 0 ? R.string.game_go_black_leads : R.string.game_go_white_leads, points(score)));
+    }
+
+    /** Who leads and by how much, always a half. */
+    private static String points(Go.Score score) {
+        return Math.abs(score.leadHalves()) / 2 + ".5";
+    }
+
+    /** Go: the stones to show as dead in the count, or null when nothing is counted. */
+    static String counted(SquareGames.Game game) {
+        if (game.end() == SquareGames.End.SCORE) return game.dead() == null ? "" : game.dead();
+        return game.isMarked() ? game.dead() : null;
+    }
+
     /** "You", or the CID or a short FID, with the contact label. */
     static String name(Context context, String fid, String me) {
         if (fid == null) return "";
@@ -154,7 +185,8 @@ public final class GameText {
             case UNSUPPORTED: return context.getString(R.string.game_unsupported);
             case ENDED: return resultReason(context, game, me);
             default: {
-                String line = turn(context, game, me, now), offer = drawOffer(context, game, me);
+                String line = turn(context, game, me, now);
+                String offer = game.kind.go() != null ? goNote(context, game, me) : drawOffer(context, game, me);
                 if (isCheck(game)) line = context.getString(R.string.game_check, line);
                 return offer == null ? line : line + "\n" + offer;
             }
@@ -176,6 +208,8 @@ public final class GameText {
             case NO_PROGRESS -> context.getString(R.string.game_draw_no_progress);
             case TOO_LONG -> context.getString(R.string.game_draw_too_long);
             case AGREED -> context.getString(R.string.game_draw_agreed);
+            case SCORE -> context.getString(R.string.game_won_score, who,
+                    points(game.kind.go().position(game.moves()).score(counted(game))));
             case RESIGN -> context.getString(R.string.game_won_resign, who);
             case TIMEOUT -> context.getString(R.string.game_won_timeout, who);
         };
@@ -190,6 +224,14 @@ public final class GameText {
         if (left < 0) {
             return mine ? context.getString(R.string.game_mine_late)
                     : context.getString(R.string.game_theirs_late, who);
+        }
+        if (game.isMarked()) {
+            return mine ? context.getString(R.string.game_mine_to_judge, left(context, left))
+                    : context.getString(R.string.game_theirs_to_judge, who, left(context, left));
+        }
+        if (game.canMark(game.toMove(), now)) {
+            return mine ? context.getString(R.string.game_mine_to_mark, left(context, left))
+                    : context.getString(R.string.game_theirs_to_mark, who, left(context, left));
         }
         return mine ? context.getString(R.string.game_mine_to_move, left(context, left))
                 : context.getString(R.string.game_theirs_to_move, who, left(context, left));

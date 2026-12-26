@@ -75,6 +75,8 @@ public class GamesActivity extends AppCompatActivity implements GameBoard.Listen
                 case GOMOKU -> R.string.game_gomoku_about;
                 case CHESS -> R.string.game_chess_about;
                 case XIANGQI -> R.string.game_xiangqi_about;
+                case GO9 -> R.string.game_go9_about;
+                case GO19 -> R.string.game_go19_about;
             });
             entry.findViewById(R.id.game_start_live).setOnClickListener(v -> start(kind, GameContent.Clock.LIVE));
             entry.findViewById(R.id.game_start_slow).setOnClickListener(v -> start(kind, GameContent.Clock.SLOW));

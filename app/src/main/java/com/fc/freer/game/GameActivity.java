@@ -24,6 +24,7 @@ import com.fc.fc_ajdk.data.fcData.ImType;
 import com.fc.fc_ajdk.game.Chess;
 import com.fc.fc_ajdk.game.GameContent;
 import com.fc.fc_ajdk.game.GameKind;
+import com.fc.fc_ajdk.game.Go;
 import com.fc.fc_ajdk.game.SquareGames;
 import com.fc.freer.R;
 import com.fc.freer.im.ImManager;
@@ -66,7 +67,7 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
     private View players;
     private GameBoardView boardView;
     private SeekBar replay;
-    private Button accept, cancel, place, claim, draw, decline, resign, rematch;
+    private Button accept, cancel, place, claim, draw, decline, pass, goOn, dispute, resign, rematch;
     private RecyclerView chat;
     private EditText input;
 
@@ -76,6 +77,10 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
     /** Whether the game was still going on while this screen was open. */
     private boolean sawPlaying;
     private final MovePicker picker = new MovePicker();
+    /** Go: the stones marked dead so far, and the moves they were marked after. */
+    private String dead = "", deadAt = "";
+    /** Go: the moves after which the user would rather play on than mark, or null. */
+    private String playOnAt;
     /** Once over: how many moves the slider shows. */
     private int replayTo = -1;
 
@@ -130,6 +135,9 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
         claim = findViewById(R.id.game_claim);
         draw = findViewById(R.id.game_draw);
         decline = findViewById(R.id.game_decline);
+        pass = findViewById(R.id.game_pass);
+        goOn = findViewById(R.id.game_go_on);
+        dispute = findViewById(R.id.game_dispute);
         resign = findViewById(R.id.game_resign);
         rematch = findViewById(R.id.game_rematch);
         chat = findViewById(R.id.game_chat);
@@ -146,6 +154,18 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
             if (game != null) act(GameContent.claim(game.kind, gameId, game.moveCount()));
         });
         draw.setOnClickListener(v -> draw());
+        pass.setOnClickListener(v -> pass());
+        goOn.setOnClickListener(v -> {
+            SquareGames.Game game = board.game(chatKey, gameId);
+            if (game == null) return;
+            playOnAt = game.moves().equals(playOnAt) ? null : game.moves();
+            picker.clear();
+            refresh();
+        });
+        dispute.setOnClickListener(v -> {
+            SquareGames.Game game = board.game(chatKey, gameId);
+            if (game != null) act(GameContent.judge(game.kind, gameId, game.moveCount(), false));
+        });
         decline.setOnClickListener(v -> {
             SquareGames.Game game = board.game(chatKey, gameId);
             if (game != null) act(GameContent.decline(game.kind, gameId, game.moveCount()));
@@ -227,6 +247,16 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
     private void onPoint(String point) {
         SquareGames.Game game = board.game(chatKey, gameId);
         if (game == null || board.pending(gameId) != null || !mayPlay() || !me.equals(game.toMove())) return;
+        if (game.isMarked()) return;
+        if (isMarking(game)) {
+            dead = game.kind.go().toggle(game.moves(), dead, point);
+            refresh();
+            return;
+        }
+        if (game.kind.go() != null && game.kind.go().position(game.moves()).stoneAt(point) == null
+                && game.movesWith(me, point, dockNow()) == null) {
+            ToastUtils.makeText(this, R.string.game_go_not_there);
+        }
         switch (picker.tap(game, me, point, dockNow())) {
             case MAKE -> placeChosen();
             case PROMOTE -> askPromotion();
@@ -236,6 +266,15 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
 
     /** Until a move is chosen, the button says what to do next, and a tap on it shows where. */
     private void onPlace() {
+        SquareGames.Game game = board.game(chatKey, gameId);
+        if (game != null && isMarking(game)) {
+            act(GameContent.mark(game.kind, gameId, game.moveCount(), dead));
+            return;
+        }
+        if (game != null && game.canJudge(me, dockNow())) {
+            agree(game);
+            return;
+        }
         if (picker.chosen() != null) {
             placeChosen();
             return;
@@ -262,6 +301,42 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
         if (moves == null) return;
         picker.clear();
         act(GameContent.move(game.kind, gameId, moves));
+    }
+
+    /** Go: whether taps on the board mark dead stones now. */
+    private boolean isMarking(SquareGames.Game game) {
+        if (!game.canMark(me, dockNow()) || game.moves().equals(playOnAt)) return false;
+        if (!deadAt.equals(game.moves())) {
+            dead = "";
+            deadAt = game.moves();
+        }
+        return true;
+    }
+
+    private void agree(SquareGames.Game game) {
+        String json = GameContent.judge(game.kind, gameId, game.moveCount(), true);
+        DialogUtils.show(new AlertDialog.Builder(this)
+                .setMessage(getString(R.string.game_go_agree_confirm,
+                        GameText.count(this, game.kind.go().position(game.moves()).score(game.dead()))))
+                .setPositiveButton(R.string.game_go_agree, (d, w) -> act(json))
+                .setNegativeButton(R.string.cancel, null));
+    }
+
+    private void pass() {
+        SquareGames.Game game = board.game(chatKey, gameId);
+        String moves = game == null ? null : game.movesWith(me, Go.PASS, dockNow());
+        if (moves == null) return;
+        Go.Position after = game.kind.go().position(moves);
+        // A result now means that this pass ends the game.
+        int words = game.kind.rules.result(moves) != null ? R.string.game_go_pass_ends
+                : after.isPause() ? R.string.game_go_pass_pauses : R.string.game_go_pass_confirm;
+        DialogUtils.show(new AlertDialog.Builder(this)
+                .setMessage(words)
+                .setPositiveButton(R.string.game_go_pass, (d, w) -> {
+                    picker.clear();
+                    act(GameContent.move(game.kind, gameId, moves));
+                })
+                .setNegativeButton(R.string.cancel, null));
     }
 
     /** Offer a draw, or agree to the one offered. */
@@ -324,6 +399,9 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
                 ? getString(R.string.game_sending) : GameText.status(this, game, me, now);
         GameText.showStatus(status, game, board.isUnsent(gameId) ? getString(R.string.game_unsent) + "\n" + line : line,
                 me, R.color.text);
+        boolean marking = playing && idle && may && isMarking(game);
+        boolean judging = playing && idle && may && game.canJudge(me, now);
+        if (marking) status.append("\n" + GameText.count(this, game.kind.go().position(game.moves()).score(dead)));
         showResult(game, playing, s == SquareGames.Status.ENDED, now);
 
         boolean started = game != null && game.first() != null;
@@ -352,7 +430,9 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
             boardView.show(kind, moves, flipped);
         }
 
-        boolean myTurn = playing && idle && may && me.equals(game.toMove());
+        boardView.setCount(game == null || over && replayTo < count ? null : marking ? dead : GameText.counted(game));
+
+        boolean myTurn = playing && idle && may && me.equals(game.toMove()) && !marking && !judging;
         picker.keepValid(game, me, myTurn, now);
         String onItsWay = sending != null && sending.content().op == GameContent.Op.MOVE ? sending.content().moves : null;
         boardView.setSelected(picker.picked(), picker.targets(game));
@@ -364,7 +444,11 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
 
         show(accept, may && idle && game != null && game.canAccept(me, now));
         show(cancel, may && idle && s == SquareGames.Status.OPEN && me.equals(game.challenger));
-        show(place, myTurn);
+        show(place, myTurn || marking || judging);
+        show(pass, myTurn && kind.go() != null);
+        show(goOn, playing && idle && may && game.canMark(me, now));
+        goOn.setText(marking ? R.string.game_go_play_on : R.string.game_go_mark);
+        show(dispute, judging);
         boolean pieces = kind.pieces() != null;
         place.setEnabled(picker.chosen() != null || pieces);
         // Buttons look the same when disabled, so a mere prompt is faded.
@@ -372,6 +456,11 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
         place.setText(picker.chosen() != null ? pieces ? R.string.game_move_it : R.string.game_place
                 : !pieces ? R.string.game_tap_to_place
                 : picker.picked() != null ? R.string.game_tap_square : R.string.game_tap_to_move);
+        if (marking || judging) {
+            place.setEnabled(true);
+            place.setAlpha(1f);
+            place.setText(marking ? R.string.game_go_marked : R.string.game_go_agree);
+        }
         show(claim, playing && idle && may && game.canClaim(me, now - GameText.CLAIM_MARGIN_MS));
         show(draw, playing && idle && may && game.canDraw(me, now));
         draw.setText(playing && game.drawOfferedBy() != null ? R.string.game_agree_draw : R.string.game_offer_draw);

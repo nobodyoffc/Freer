@@ -15,6 +15,7 @@ import androidx.test.platform.app.InstrumentationRegistry;
 import com.fc.fc_ajdk.game.GameContent;
 import com.fc.fc_ajdk.game.GameKind;
 import com.fc.fc_ajdk.game.SquareGames;
+import com.fc.freer.R;
 
 import org.junit.Test;
 
@@ -28,6 +29,8 @@ public class GameBoardPicturesTest {
 
     private static final int W = 900;
     private static final String CHESS = "e2e4e7e5g1f3b8c6f1c4g8f6f3g5d7d5e4d5c6a5";
+    /** Black walls off the left, White the right, with two black stones caught there. */
+    private static final String GO = "daeadbebdcecddeddeeedfefdgegdhehdieifdgcgdhdbbfcccfe";
     private static final String XIANGQI = "h2e2h9g7h0g2i9h9i0h0b9c7c3c4";
 
     private static GameBoardView board(boolean night, GameKind kind, String moves, boolean flipped) {
@@ -75,6 +78,15 @@ public class GameBoardPicturesTest {
             v = board(night, GameKind.XIANGQI, "h2e2h9g7e2e6", false);
             save(v, "xiangqi_check" + end);
             save(board(night, GameKind.GOMOKU, "hhihhiiihjijhkikhl", false), "gomoku" + end);
+            v = board(night, GameKind.GO9, GO, true);
+            v.setGhost("ga", true);
+            save(v, "go9_chosen" + end);
+            v = board(night, GameKind.GO9, GO + "tttt", false);
+            v.setCount("fdgd");
+            save(v, "go9_counted" + end);
+            v = board(night, GameKind.GO19, "pddpppddfqcnjdqfqnjpjj", false);
+            v.setGhost("tt", false);
+            save(v, "go19" + end);
         }
     }
 
@@ -105,6 +117,39 @@ public class GameBoardPicturesTest {
         }
     }
 
+    /** The most buttons Go shows at once, on a narrow phone. */
+    @Test
+    public void buttonsOfGo() throws Exception {
+        Context app = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        int[][] rows = {{R.id.game_resign, R.id.game_pass, R.id.game_place},
+                {R.id.game_resign, R.id.game_go_on, R.id.game_place},
+                {R.id.game_resign, R.id.game_go_on, R.id.game_pass, R.id.game_place},
+                {R.id.game_resign, R.id.game_dispute, R.id.game_place}};
+        int[][] texts = {{R.string.game_place, 0}, {R.string.game_go_marked, R.string.game_go_play_on},
+                {R.string.game_place, R.string.game_go_mark}, {R.string.game_go_agree, 0}};
+        for (java.util.Locale locale : new java.util.Locale[]{java.util.Locale.ENGLISH, java.util.Locale.CHINESE}) {
+            Configuration c = new Configuration(app.getResources().getConfiguration());
+            c.setLocale(locale);
+            Context themed = new android.view.ContextThemeWrapper(app.createConfigurationContext(c), app.getApplicationInfo().theme);
+            for (int i = 0; i < rows.length; i++) {
+                int at = i;
+                View[] row = new View[1];
+                InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+                    View page = android.view.LayoutInflater.from(themed).inflate(R.layout.activity_game, null);
+                    for (int id : rows[at]) page.findViewById(id).setVisibility(View.VISIBLE);
+                    ((android.widget.Button) page.findViewById(R.id.game_place)).setText(texts[at][0]);
+                    if (texts[at][1] != 0) ((android.widget.Button) page.findViewById(R.id.game_go_on)).setText(texts[at][1]);
+                    row[0] = page.findViewById(R.id.game_buttons);
+                    int width = Math.round(344 * themed.getResources().getDisplayMetrics().density);
+                    row[0].measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                    row[0].layout(0, 0, width, row[0].getMeasuredHeight());
+                });
+                save(row[0], "go_buttons_" + locale.getLanguage() + "_" + i);
+            }
+        }
+    }
+
     @Test
     public void tapsNameTheSquareUnderThem() {
         String[] heard = new String[1];
@@ -114,12 +159,14 @@ public class GameBoardPicturesTest {
         check(GameKind.XIANGQI, false, 4, 9, "e0", heard);
         check(GameKind.XIANGQI, true, 4, 9, "e9", heard);
         check(GameKind.GOMOKU, true, 2, 3, "cd", heard);
+        check(GameKind.GO9, true, 8, 0, "ia", heard);
+        check(GameKind.GO19, true, 18, 17, "sr", heard);
     }
 
     private static void check(GameKind kind, boolean flipped, int column, int row, String expected, String[] heard) {
         GameBoardView v = board(false, kind, "", flipped);
         v.setOnPointListener(p -> heard[0] = p);
-        float cell = v.getWidth() / (float) (kind == GameKind.CHESS ? 8 : kind == GameKind.XIANGQI ? 9 : 15);
+        float cell = v.getWidth() / (float) (kind == GameKind.CHESS ? 8 : kind == GameKind.XIANGQI ? 9 : kind.go() != null ? kind.go().size : 15);
         long now = SystemClock.uptimeMillis();
         MotionEvent up = MotionEvent.obtain(now, now, MotionEvent.ACTION_UP, (column + .5f) * cell, (row + .5f) * cell, 0);
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> v.onTouchEvent(up));

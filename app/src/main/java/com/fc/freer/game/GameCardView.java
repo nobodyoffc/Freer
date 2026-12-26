@@ -148,6 +148,7 @@ public class GameCardView extends LinearLayout implements GameBoard.Listener {
             support(secondSupport, secondFans, game.supporters(GameContent.Side.SECOND));
             GameText.bindColours(findViewById(R.id.game_card_first_dot), findViewById(R.id.game_card_second_dot), game.kind);
             boardView.show(game.kind, game.moves(), game.second().equals(me));
+            boardView.setCount(GameText.counted(game));
         }
 
         SquareGames.Status s = game.statusAt(now);

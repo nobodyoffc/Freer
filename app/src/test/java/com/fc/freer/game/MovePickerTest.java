@@ -48,6 +48,19 @@ public class MovePickerTest {
     }
 
     @Test
+    public void aStoneInGoGoesOnlyWhereItMay() {
+        SquareGames.Game g = game(GameKind.GO9, "ba", "batt", "battab");
+        picker.tap(g, A, "aa", 9);
+        assertNull("no liberty", picker.chosen());
+        picker.tap(g, A, "ba", 9);
+        assertNull("taken", picker.chosen());
+        picker.tap(g, A, "cc", 9);
+        assertEquals("cc", picker.chosen());
+        assertEquals(List.of(), picker.targets(g));
+        assertEquals(Tap.MAKE, picker.tap(g, A, "cc", 9));
+    }
+
+    @Test
     public void aPieceIsPickedThenItsSquareThenMade() {
         SquareGames.Game g = game(GameKind.CHESS);
         picker.tap(g, B, "e7", 9);

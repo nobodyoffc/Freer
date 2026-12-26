@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
  */
 public final class GameContent {
 
-    public enum Op { CHALLENGE, CANCEL, ACCEPT, MOVE, DRAW, DECLINE, RESIGN, CLAIM, SUPPORT }
+    public enum Op { CHALLENGE, CANCEL, ACCEPT, MOVE, DRAW, DECLINE, MARK, AGREE, DISPUTE, RESIGN, CLAIM, SUPPORT }
 
     public enum Clock {
         LIVE(10 * 60_000L, 2 * 60_000L),
@@ -38,7 +38,7 @@ public final class GameContent {
         }
     }
 
-    /** Who moves first: black in Gomoku, white in Chess, red in Xiangqi. */
+    /** Who moves first: black in Gomoku and Go, white in Chess, red in Xiangqi. */
     public enum Side { FIRST, SECOND }
 
     public enum FirstIs { ACCEPTER, CHALLENGER }
@@ -65,13 +65,15 @@ public final class GameContent {
     public final FirstIs first;
     /** MOVE: the whole legal move list. */
     public final String moves;
-    /** CLAIM, DRAW and DECLINE: how many moves had been played. */
+    /** CLAIM, DRAW, DECLINE, MARK, AGREE and DISPUTE: how many moves had been played. */
     public final int n;
     /** SUPPORT. */
     public final Side side;
+    /** MARK: the dead stones, as points in order. */
+    public final String dead;
 
     private GameContent(Op op, String gameId, GameKind kind, Clock clock, String to, FirstIs first,
-                        String moves, int n, Side side) {
+                        String moves, int n, Side side, String dead) {
         this.op = op;
         this.gameId = gameId;
         this.kind = kind;
@@ -81,6 +83,7 @@ public final class GameContent {
         this.moves = moves;
         this.n = n;
         this.side = side;
+        this.dead = dead;
     }
 
     public static boolean isGameId(String id) {
@@ -139,6 +142,21 @@ public final class GameContent {
         return GSON.toJson(o);
     }
 
+    /** Go: which stones are dead, now that both have passed. */
+    public static String mark(GameKind kind, String gameId, int n, String dead) {
+        JsonObject o = base(kind, Op.MARK, gameId);
+        o.addProperty("n", n);
+        o.addProperty("dead", dead);
+        return GSON.toJson(o);
+    }
+
+    /** Go: agrees to the dead stones the other player marked, or disputes them. */
+    public static String judge(GameKind kind, String gameId, int n, boolean agree) {
+        JsonObject o = base(kind, agree ? Op.AGREE : Op.DISPUTE, gameId);
+        o.addProperty("n", n);
+        return GSON.toJson(o);
+    }
+
     public static String resign(GameKind kind, String gameId) {
         return GSON.toJson(base(kind, Op.RESIGN, gameId));
     }
@@ -186,12 +204,12 @@ public final class GameContent {
             GameKind kind = v == VERSION ? GameKind.of(game) : null;
             if (kind == null) {
                 return op == Op.CHALLENGE
-                        ? new GameContent(op, gameId, null, null, null, null, null, 0, null) : null;
+                        ? new GameContent(op, gameId, null, null, null, null, null, 0, null, null) : null;
             }
 
             // Every listed field is read whatever the op, so a wrong type is refused the same way everywhere.
             String clockText = text(o, "clock"), to = text(o, "to"), firstText = text(o, "first");
-            String moves = text(o, "moves"), sideText = text(o, "side");
+            String moves = text(o, "moves"), sideText = text(o, "side"), dead = text(o, "dead");
             Long n = integer(o, "n");
 
             Clock clock = null;
@@ -210,13 +228,17 @@ public final class GameContent {
                 case CLAIM, DRAW, DECLINE -> {
                     if (n == null || n < 0 || n > kind.rules.maxMoves()) return null;
                 }
+                case MARK, AGREE, DISPUTE -> {
+                    if (kind.go() == null || n == null || n < 0 || n > kind.rules.maxMoves()) return null;
+                    if (op == Op.MARK && !kind.go().isPoints(dead)) return null;
+                }
                 case SUPPORT -> {
                     side = constant(Side.class, sideText);
                     if (side == null) return null;
                 }
                 default -> { }
             }
-            return new GameContent(op, gameId, kind, clock, to, first, moves, n == null ? 0 : n.intValue(), side);
+            return new GameContent(op, gameId, kind, clock, to, first, moves, n == null ? 0 : n.intValue(), side, dead);
         } catch (Exception e) {
             return null;
         }

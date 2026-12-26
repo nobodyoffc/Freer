@@ -2223,7 +2223,8 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
                 });
             }
         } else if (noted == com.fc.freer.game.GameBoard.Noted.CHANGED && !own
-                && (c.op == GameContent.Op.MOVE || c.op == GameContent.Op.ACCEPT)) {
+                && (c.op == GameContent.Op.MOVE || c.op == GameContent.Op.ACCEPT
+                || c.op == GameContent.Op.MARK || c.op == GameContent.Op.DISPUTE)) {
             SquareGames.Game game = gameBoard.game(chat, c.gameId);
             if (game != null && liveFid.equals(game.toMove()) && !targetId.equals(activeChatId)
                     && game.statusAt(gameBoard.dockTime(chat, now)) == SquareGames.Status.PLAYING) {

@@ -133,4 +133,62 @@ public class GameRulesTest {
         assertArrayEquals(cold.position(moves).board, warm.position(moves).board);
         assertEquals(cold.position(moves).castling, warm.position(moves).castling);
     }
+
+    /** Against another library: every legal move, the captures, the end and the count. */
+    @TestFactory
+    List<DynamicTest> gamesOfGo() throws Exception {
+        List<DynamicTest> tests = new ArrayList<>();
+        for (JsonElement e : file().getAsJsonArray("go")) {
+            JsonObject c = e.getAsJsonObject();
+            String moves = c.get("moves").getAsString(), dead = c.get("dead").getAsString();
+            tests.add(DynamicTest.dynamicTest(c.get("game").getAsString() + " " + moves.substring(0, 12), () -> {
+                Go go = GameKind.of(c.get("game").getAsString()).go();
+                long legal = 0;
+                for (int i = 0; i < go.count(moves); i++) {
+                    String so = go.first(moves, i);
+                    if (i > 0) assertNull(go.result(so), "over after " + i);
+                    for (int r = 0; r < go.size; r++) {
+                        for (int f = 0; f < go.size; f++) if (go.isLegal(so + go.point(f, r))) legal++;
+                    }
+                }
+                assertEquals(c.get("legal").getAsLong(), legal);
+                assertTrue(new Go(go.size).isLegal(moves), "read cold");
+                Go.Position p = go.position(moves);
+                StringBuilder board = new StringBuilder();
+                for (int r = 0; r < go.size; r++) {
+                    for (int f = 0; f < go.size; f++) {
+                        Side s = p.stoneAt(go.point(f, r));
+                        board.append(s == null ? '.' : s == Side.FIRST ? 'X' : 'O');
+                    }
+                }
+                assertEquals(c.get("board").getAsString(), board.toString());
+                int lead = c.get("lead").getAsInt();
+                assertEquals(2 * lead - 15, p.score("").leadHalves());
+                assertTrue(p.isDead(dead));
+                assertEquals(2 * c.get("leadWithDead").getAsInt() - 15, p.score(dead).leadHalves());
+                assertEquals(new BoardGame.Result(SquareGames.End.SCORE, lead >= 8 ? Side.FIRST : Side.SECOND), go.result(moves));
+                assertFalse(go.isLegal(moves + Go.PASS), "nothing follows the end");
+            }));
+        }
+        assertFalse(tests.isEmpty());
+        return tests;
+    }
+
+    @Test
+    void goTakesBackAndCounts() {
+        Go go = GameKind.GO9.go();
+        // White at bb takes cb; Black may not take back at once, but may after a move elsewhere.
+        String taken = "bacaabdbbccccbbb";
+        assertTrue(go.isLegal(taken));
+        assertNull(go.position(taken).stoneAt("cb"));
+        assertFalse(go.isLegal(taken + "cb"), "that would bring the position back");
+        assertTrue(go.isLegal(taken + "hhhgcb"));
+        assertEquals("", go.toggle("eett", "ee", "ee"));
+        assertEquals("ee", go.toggle("eett", "", "ee"));
+        assertEquals("", go.toggle("eett", "", "aa"));
+        Go.Score s = go.position("ee").score("");
+        assertEquals(81, s.first());
+        assertEquals(147, s.leadHalves());
+        assertEquals(Side.SECOND, go.position("ee").score("ee").winner());
+    }
 }
