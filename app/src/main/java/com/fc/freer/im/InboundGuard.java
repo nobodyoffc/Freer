@@ -1,5 +1,6 @@
 package com.fc.freer.im;
 
+import com.fc.fc_ajdk.data.fcData.ContentType;
 import com.fc.fc_ajdk.data.fcData.ImMessage;
 import com.fc.fc_ajdk.data.fcData.ImType;
 import com.fc.fc_ajdk.db.LocalDB;
@@ -82,7 +83,9 @@ public final class InboundGuard {
             TimberLogger.i(TAG, "Dropped a message from %s not addressed to us: %s", message.getSenderId(), reason);
             return false;
         }
-        if (isReplay(message)) {
+        // A game message fetched again must get through, or one lost on the way to its
+        // game could never be made good. The game itself counts it once.
+        if (message.getContentType() != ContentType.GAME && isReplay(message)) {
             TimberLogger.d(TAG, "Dropped a replay of %s from %s", message.getId(), message.getSenderId());
             return false;
         }

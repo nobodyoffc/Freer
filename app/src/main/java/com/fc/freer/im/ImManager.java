@@ -444,11 +444,12 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
         
         dockScheduler.setCallback(new DockFetchScheduler.FetchCallback() {
             @Override
-            public void onItemsFetched(List<DockItem> items, String dockUrl) {
+            public boolean onItemsFetched(List<DockItem> items, String dockUrl) {
                 int count = dockRouter.routeItems(items, dockUrl);
                 if (count > 0) {
                     TimberLogger.d(TAG, "Routed %d/%d dock items from %s", count, items.size(), dockUrl);
                 }
+                return !dockRouter.isClosed();
             }
 
             @Override
@@ -892,6 +893,8 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
         if (dockScheduler != null) {
             dockScheduler.stop();
         }
+        // Before the listeners go: a message taken in must still reach its chat.
+        if (dockRouter != null) dockRouter.close();
         if (messageQueue != null) messageQueue.stop();
         if (callTicker != null) callTicker.shutdownNow();
         if (mapPresence != null) mapPresence.stop();
@@ -2226,6 +2229,7 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
                 && (c.op == GameContent.Op.MOVE || c.op == GameContent.Op.ACCEPT
                 || c.op == GameContent.Op.MARK || c.op == GameContent.Op.DISPUTE)) {
             SquareGames.Game game = gameBoard.game(chat, c.gameId);
+            fillGame(type, targetId, game);
             if (game != null && liveFid.equals(game.toMove()) && !targetId.equals(activeChatId)
                     && game.statusAt(gameBoard.dockTime(chat, now)) == SquareGames.Status.PLAYING) {
                 noteMyMove(type, targetId);
@@ -2261,6 +2265,21 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
             }
         }
         return false;
+    }
+
+    /** The games asked for again, each with the number of moves it stood at. */
+    private final java.util.Set<String> gamesFilled = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /**
+     * A game with moves missing in between: have its chat's DOCK hand over again what
+     * it still holds, once for each position and login.
+     */
+    public void fillGame(ImType type, String targetId, SquareGames.Game game) {
+        if (game == null || !game.isCatchingUp() || dockScheduler == null || !hasGameChats(type)) return;
+        String url = dockRegistry.getDockUrl(type == ImType.SQUARE ? SQUARE : ROOM, targetId);
+        if (url == null || !gamesFilled.add(game.id + "|" + game.moveCount())) return;
+        TimberLogger.i(TAG, "Game %s misses moves after %d: fetching its chat again", game.id, game.moveCount());
+        dockScheduler.fetchAgain(url, targetId);
     }
 
     /** It is my turn in a game of a chat not on screen: count it on the chat's row. */

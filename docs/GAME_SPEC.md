@@ -27,6 +27,7 @@ together.
 - **Moving:** in Gomoku and Go, tap a point to preview the stone; in Chess and Xiangqi, tap a piece, which shows where it may go, then its square. A pawn's last step asks what it becomes. Then confirm, since there is no undo. *Resign* is the leftmost button and the move button the rightmost, in every game. The move looks "sending" until the DOCK has returned it (§4).
 - **Sides:** the second player sees a Chess or Xiangqi board from their own side; everyone else from the first player's. The last move and a king in check are marked.
 - **Draw:** a player can offer one, and the other can agree or decline, whoever's turn it is. An offer shows on the card and the board, without a notification.
+- **Words:** whose turn it is, the time left and what to do stand between the board and the buttons.
 - **Go:** *Pass* stands beside the move button. After both pass, the player to move taps the dead stones and sees the count change; the other sees them faded, with the count, and agrees or not. The points each side holds are marked with small squares.
 - **End:** the card shows the winner and how the game ended, with **Replay** and **Rematch**.
 - **The result** also fills the game's screen for 5 seconds, or until a tap: confetti for a win, grey for a loss or a resignation, blue for a draw, and the winner's name for a spectator. It is shown as the game ends, or when a player next opens a game that ended in the last 24 hours.
@@ -181,6 +182,8 @@ The last move message of each player together prove all the moves, even after ol
 - **Avatars** are the existing FID avatars, unchanged. Black and white stones stay plain, because an avatar is unreadable at that size.
 - **Chat key:** apps file games by type and id together. A Room's id is chosen by its creator, so it must never be taken for a Square's.
 - Apps: Android `app/…/freer/game/` (`HeldGames` keeps what a Room's key or list is missing for); Mac and iOS share `FCDomain/Game/` (`GameBoard`, `HeldGames`, `ActiveSession+Games`) and hold the same `GameViews.swift`.
+- **Moves missing in between:** the app has the chat's DOCK hand over again all it still holds, once per position and login. So a `GAME` message must get past the replay check a second time; the game counts it once.
+- An app counts a DOCK item as read only once it was taken in, or a logout at that moment would lose it.
 - When the app gives up sending an act, the game's screen says so until the player acts again.
 
 ## 8. Steps

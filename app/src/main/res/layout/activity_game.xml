@@ -133,17 +133,6 @@
         </LinearLayout>
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/game_status"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="12dp"
-        android:layout_marginTop="4dp"
-        android:layout_marginEnd="12dp"
-        android:gravity="center"
-        android:textColor="@color/text"
-        android:textSize="14sp" />
-
     <com.fc.freer.game.GameBoardView
         android:id="@+id/game_board"
         android:layout_width="match_parent"
@@ -156,6 +145,18 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/game_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_marginTop="4dp"
+        android:layout_marginEnd="12dp"
+        android:gravity="center"
+        android:minLines="2"
+        android:textColor="@color/text"
+        android:textSize="14sp" />
 
     <LinearLayout
         android:id="@+id/game_buttons"
@@ -262,7 +263,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="@string/game_tap_to_place"
+            android:text="@string/game_tap_square"
             android:visibility="gone" />
     </LinearLayout>
 

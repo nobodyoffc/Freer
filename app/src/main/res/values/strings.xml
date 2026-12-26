@@ -3626,8 +3626,6 @@
     <string name="game_draw">A draw: the board is full</string>
     <string name="game_accept">Accept and play</string>
     <string name="game_cancel">Cancel the challenge</string>
-    <string name="game_place">Place the stone</string>
-    <string name="game_tap_to_place">Tap the board to choose a point</string>
     <string name="game_resign">Resign</string>
     <string name="game_resign_confirm">Resign this game? Your opponent wins.</string>
     <string name="game_claim">Claim the win</string>
@@ -3648,13 +3646,14 @@
     <string name="game_move_it">Confirm</string>
     <string name="game_tap_to_move">Pick a piece</string>
     <string name="game_hint_piece">Tap one of the ringed pieces</string>
+    <string name="game_hint_point">Tap a point on the board</string>
     <string name="game_hint_square">Tap one of the marked squares</string>
     <string name="game_result_won">You won!</string>
     <string name="game_result_lost">You lost</string>
     <string name="game_result_resigned">You resigned</string>
     <string name="game_result_drawn">A draw</string>
     <string name="game_result_other">%s won</string>
-    <string name="game_tap_square">Pick a square</string>
+    <string name="game_tap_square">Choose where</string>
     <string name="game_check">Check! %s</string>
     <string name="game_promote">Promote the pawn to</string>
     <string name="game_queen">Queen</string>

@@ -93,6 +93,38 @@ public class GameDockRuleTest {
         assertTrue("taken in", guard.isReplay(move));
     }
 
+    /** Logging out while items come in: what was not taken in must not be remembered as seen. */
+    @Test
+    public void nothingIsTakenInAfterTheRouterIsClosed() {
+        ImMessage move = ImMessage.createGame(ImType.ROOM, BOB, SQUARE, GameContent.accept(GameKind.GOMOKU, ME + ".00000000000000a1"));
+        move.setId("0000000000000009");
+        LocalDB<Object> seen = memoryDb();
+        InboundGuard guard = new InboundGuard(ME, seen);
+        DockItemRouter router = new DockItemRouter(ME);
+        router.setInboundGuard(guard);
+        router.setGameDockCheck((m, url) -> true, null);
+        assertFalse(router.isClosed());
+        router.close();
+        assertTrue(router.isClosed());
+        router.routeItems(List.of(item("d1", move)), "fudp://room");
+        assertFalse(router.routeKept(item("d1", move), "fudp://room"));
+        assertFalse("the next login must still get it", guard.isReplay(move));
+    }
+
+    /** A game's lost message is fetched again although its id was seen; anything else is not taken twice. */
+    @Test
+    public void onlyAGameMessageMayComeAgain() {
+        InboundGuard guard = new InboundGuard(ME, memoryDb());
+        ImMessage move = ImMessage.createGame(ImType.ROOM, BOB, SQUARE, GameContent.accept(GameKind.GOMOKU, ME + ".00000000000000a1"));
+        move.setId("000000000000000a");
+        assertTrue(guard.admit(move, List.of(SQUARE)));
+        assertTrue(guard.admit(move, List.of(SQUARE)));
+        ImMessage text = ImMessage.createText(ImType.ROOM, BOB, SQUARE, "hello");
+        text.setId("000000000000000b");
+        assertTrue(guard.admit(text, List.of(SQUARE)));
+        assertFalse(guard.admit(text, List.of(SQUARE)));
+    }
+
     private static void check(ImType type) {
         ImMessage move = ImMessage.createGame(type, BOB, SQUARE, GameContent.accept(GameKind.GOMOKU, ME + ".00000000000000a1"));
         move.setId("0000000000000007");

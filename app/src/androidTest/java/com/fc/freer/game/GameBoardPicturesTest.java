@@ -125,8 +125,8 @@ public class GameBoardPicturesTest {
                 {R.id.game_resign, R.id.game_go_on, R.id.game_place},
                 {R.id.game_resign, R.id.game_go_on, R.id.game_pass, R.id.game_place},
                 {R.id.game_resign, R.id.game_dispute, R.id.game_place}};
-        int[][] texts = {{R.string.game_place, 0}, {R.string.game_go_marked, R.string.game_go_play_on},
-                {R.string.game_place, R.string.game_go_mark}, {R.string.game_go_agree, 0}};
+        int[][] texts = {{R.string.game_tap_square, 0}, {R.string.game_go_marked, R.string.game_go_play_on},
+                {R.string.game_move_it, R.string.game_go_mark}, {R.string.game_go_agree, 0}};
         for (java.util.Locale locale : new java.util.Locale[]{java.util.Locale.ENGLISH, java.util.Locale.CHINESE}) {
             Configuration c = new Configuration(app.getResources().getConfiguration());
             c.setLocale(locale);

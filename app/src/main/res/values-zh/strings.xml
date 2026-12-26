@@ -3574,8 +3574,6 @@
     <string name="game_draw">和棋：棋盘已满</string>
     <string name="game_accept">应战</string>
     <string name="game_cancel">取消挑战</string>
-    <string name="game_place">落子</string>
-    <string name="game_tap_to_place">点击棋盘选择落点</string>
     <string name="game_resign">认输</string>
     <string name="game_resign_confirm">确定认输吗？对方将获胜。</string>
     <string name="game_claim">判对方超时负</string>
@@ -3596,6 +3594,7 @@
     <string name="game_move_it">确定</string>
     <string name="game_tap_to_move">选子</string>
     <string name="game_hint_piece">请点击圈出的棋子</string>
+    <string name="game_hint_point">请点击棋盘选择落点</string>
     <string name="game_hint_square">请点击标出的位置</string>
     <string name="game_result_won">你赢了！</string>
     <string name="game_result_lost">你输了</string>

@@ -49,6 +49,30 @@ public class DockItemRouter {
 
     private UnknownItemCallback unknownItemCallback;
 
+    /** Held while one item is taken in, so that {@link #close} never falls in the middle of one. */
+    private final java.util.concurrent.locks.ReentrantLock taking = new java.util.concurrent.locks.ReentrantLock();
+    private volatile boolean closed;
+
+    /**
+     * Take in nothing more: the user is logging out. Whoever fetched the items not
+     * taken in must not count them as read, see {@link #isClosed}.
+     */
+    public void close() {
+        boolean held = false;
+        try {
+            held = taking.tryLock(1, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        closed = true;
+        if (held) taking.unlock();
+    }
+
+    /** Whether some items of the last batch may not have been taken in. */
+    public boolean isClosed() {
+        return closed;
+    }
+
     /** Target and replay checks (FIMP0V3 §3.5). Null checks nothing. */
     private InboundGuard inboundGuard;
 
@@ -77,7 +101,13 @@ public class DockItemRouter {
                 : ImMessage.fromWireBytes(Base64.decode(item.getDataBase64(), Base64.NO_WRAP));
         if (message == null || gameDockCheck == null) return true; // nothing to route, ever
         if (gameDockCheck.apply(message, dockUrl) == null) return false;
-        routeImItem(item, dockUrl);
+        taking.lock();
+        try {
+            if (closed) return false;
+            routeImItem(item, dockUrl);
+        } finally {
+            taking.unlock();
+        }
         return true;
     }
 
@@ -123,13 +153,17 @@ public class DockItemRouter {
                 continue;
             }
 
+            taking.lock();
             try {
+                if (closed) return processed;
                 if (routeSingleItem(item, dockUrl)) {
                     processed++;
                 }
                 markProcessed(item.getId());
             } catch (Exception e) {
                 TimberLogger.w(TAG, "Failed to route dock item %s: %s", item.getId(), e.getMessage());
+            } finally {
+                taking.unlock();
             }
         }
 

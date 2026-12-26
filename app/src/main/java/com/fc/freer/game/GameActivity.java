@@ -280,7 +280,8 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
             return;
         }
         picker.hint();
-        ToastUtils.makeText(this, picker.picked() == null ? R.string.game_hint_piece : R.string.game_hint_square);
+        ToastUtils.makeText(this, game != null && game.kind.pieces() == null ? R.string.game_hint_point
+                : picker.picked() == null ? R.string.game_hint_piece : R.string.game_hint_square);
         refresh();
     }
 
@@ -387,6 +388,7 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
         if (isFinishing() || boardView == null) return;
         SquareGames.Game game = board.game(chatKey, gameId);
         GameBoard.Pending sending = board.pending(gameId);
+        im.fillGame(type, targetId, game);
         long now = dockNow();
         boolean idle = sending == null;
         boolean may = mayPlay();
@@ -450,14 +452,11 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
         goOn.setText(marking ? R.string.game_go_play_on : R.string.game_go_mark);
         show(dispute, judging);
         boolean pieces = kind.pieces() != null;
-        place.setEnabled(picker.chosen() != null || pieces);
-        // Buttons look the same when disabled, so a mere prompt is faded.
+        // Faded while it is a mere prompt.
         place.setAlpha(picker.chosen() != null ? 1f : 0.5f);
-        place.setText(picker.chosen() != null ? pieces ? R.string.game_move_it : R.string.game_place
-                : !pieces ? R.string.game_tap_to_place
-                : picker.picked() != null ? R.string.game_tap_square : R.string.game_tap_to_move);
+        place.setText(picker.chosen() != null ? R.string.game_move_it
+                : !pieces || picker.picked() != null ? R.string.game_tap_square : R.string.game_tap_to_move);
         if (marking || judging) {
-            place.setEnabled(true);
             place.setAlpha(1f);
             place.setText(marking ? R.string.game_go_marked : R.string.game_go_agree);
         }

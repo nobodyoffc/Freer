@@ -62,7 +62,8 @@ public class DockFetchScheduler {
      * Callback for fetched dock items.
      */
     public interface FetchCallback {
-        void onItemsFetched(List<DockItem> items, String dockUrl);
+        /** @return whether all were taken in; if not, they are fetched again later */
+        boolean onItemsFetched(List<DockItem> items, String dockUrl);
         void onFetchError(String dockUrl, String error);
         /** A fetch pass reached the DOCK and finished, whether or not it found anything. */
         default void onFetchSucceeded(String dockUrl) {}
@@ -76,7 +77,7 @@ public class DockFetchScheduler {
     private ScheduledFuture<?> scheduledTask;
 
     private volatile FetchLayer currentLayer = FetchLayer.NORMAL;
-    private volatile boolean running = false;
+    volatile boolean running = false;
     private final String liveFid;
     /** My own DOCK's interval, and every other's; set by the owner from the check level. */
     private volatile long ownIntervalMs = NORMAL_INTERVAL_MS, othersIntervalMs = NORMAL_INTERVAL_MS;
@@ -116,6 +117,8 @@ public class DockFetchScheduler {
     private final Map<String, List<String>> dockCursors = new ConcurrentHashMap<>();
     /** Recipient IDs each DOCK's cursor already covers; any other is caught up first. */
     private final Map<String, Set<String>> dockRecipients = new ConcurrentHashMap<>();
+    /** By DOCK: the recipients whose items are to be fetched from the start once more, see {@link #fetchAgain}. */
+    private final Map<String, Set<String>> askAgain = new ConcurrentHashMap<>();
     private final MMKV cursorStore;
     private final Gson gson = new Gson();
 
@@ -369,7 +372,7 @@ public class DockFetchScheduler {
         }
     }
 
-    private void fetchFromDock(String dockUrl, List<String> recipientIds) {
+    void fetchFromDock(String dockUrl, List<String> recipientIds) {
         if (recipientIds.isEmpty()) return;
         Long blockedUntil = paymentBlockedUntil.get(dockUrl);
         if (blockedUntil != null && System.currentTimeMillis() < blockedUntil) return;
@@ -385,6 +388,7 @@ public class DockFetchScheduler {
             TimberLogger.i(TAG, "Re-established DOCK connection for %s", dockUrl);
         }
 
+        Set<String> again = askAgain.remove(dockUrl);
         try {
             List<DockItem> allItems = new ArrayList<>();
             List<String> cursor = dockCursors.get(dockUrl);
@@ -400,11 +404,15 @@ public class DockFetchScheduler {
                 Set<String> known = dockRecipients.get(dockUrl);
                 if (known != null) newIds.removeAll(known);
                 else newIds.remove(liveFid); // first run with this tracking: my own FID owned the cursor
+                if (again != null) {
+                    for (String id : again) if (recipientIds.contains(id) && !newIds.contains(id)) newIds.add(id);
+                }
                 if (!newIds.isEmpty()) {
                     List<DockItem> caughtUp = catchUp(client, newIds, cursor);
                     if (caughtUp == null) {
                         registry.invalidateClient(dockUrl);
                         registry.markFailed(dockUrl);
+                        if (again != null) for (String id : again) fetchAgain(dockUrl, id);
                         if (callback != null) callback.onFetchError(dockUrl, "catch-up failed");
                         return;
                     }
@@ -457,8 +465,6 @@ public class DockFetchScheduler {
 
                     if (response.getLast() != null && !response.getLast().isEmpty()) {
                         cursor = response.getLast();
-                        dockCursors.put(dockUrl, cursor);
-                        saveCursors();
                     }
 
                     if (items.size() < FETCH_PAGE_SIZE) {
@@ -467,8 +473,15 @@ public class DockFetchScheduler {
                 }
             }
 
-            if (!allItems.isEmpty() && callback != null) {
-                callback.onItemsFetched(allItems, dockUrl);
+            // The cursor moves only past items that were taken in. Moved before, a logout in
+            // between would lose them for good.
+            if (!allItems.isEmpty() && (callback == null || !callback.onItemsFetched(allItems, dockUrl))) {
+                TimberLogger.i(TAG, "Stopped while taking in %d items from %s: to be fetched again", allItems.size(), dockUrl);
+                return;
+            }
+            if (cursor != null && !cursor.equals(dockCursors.get(dockUrl))) {
+                dockCursors.put(dockUrl, cursor);
+                saveCursors();
             }
             if (reached) {
                 // Recipients dropped here (a square left) get caught up again if they return.
@@ -558,6 +571,12 @@ public class DockFetchScheduler {
             if (page.size() < FETCH_PAGE_SIZE || after == null || after.isEmpty()) break;
         }
         return items;
+    }
+
+    /** Fetch everything a DOCK still has for one recipient again, at the next fetch. */
+    public void fetchAgain(String dockUrl, String recipientId) {
+        askAgain.computeIfAbsent(dockUrl, url -> ConcurrentHashMap.newKeySet()).add(recipientId);
+        lastFetchMs.remove(dockUrl);
     }
 
     /** Whether an item sorts after a [createTime, id] cursor. An unreadable cursor counts as never. */
