@@ -115,6 +115,7 @@ public class DockServiceRegistry {
         if (url != null) {
             DockEntry entry = new DockEntry(room.getId(), "room", url, room.getId());
             entityToDock.put("room:" + room.getId(), entry);
+            lastGroupDocks.put("room:" + room.getId(), url);
             ensureClient(url, fapiClient);
         }
     }
@@ -132,17 +133,17 @@ public class DockServiceRegistry {
         }
     }
 
-    /** Each square's DOCK as last registered: unlike the entries, it outlives a {@link #refreshAll} under way. */
-    private final Map<String, String> lastSquareDocks = new java.util.concurrent.ConcurrentHashMap<>();
+    /** Each square's and room's DOCK as last registered, by "type:id": unlike the entries, it outlives a {@link #refreshAll} under way. */
+    private final Map<String, String> lastGroupDocks = new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
-     * Whether {@code dockUrl} serves this square. Still answers while the registry is
+     * Whether {@code dockUrl} serves this square or room. Still answers while the registry is
      * being rebuilt, when a fetch begun before may only now hand over its items.
      */
-    public boolean isSquareDock(String squareId, String dockUrl) {
-        if (squareId == null || dockUrl == null) return false;
-        String url = getDockUrl(SQUARE, squareId);
-        return dockUrl.equals(url != null ? url : lastSquareDocks.get(squareId));
+    public boolean isGroupDock(String entityType, String entityId, String dockUrl) {
+        if (entityId == null || dockUrl == null) return false;
+        String url = getDockUrl(entityType, entityId);
+        return dockUrl.equals(url != null ? url : lastGroupDocks.get(entityType + ":" + entityId));
     }
 
     /**
@@ -154,7 +155,7 @@ public class DockServiceRegistry {
         if (url != null) {
             DockEntry entry = new DockEntry(square.getId(), SQUARE, url, square.getId());
             entityToDock.put(SQUARE+":" + square.getId(), entry);
-            lastSquareDocks.put(square.getId(), url);
+            lastGroupDocks.put(SQUARE + ":" + square.getId(), url);
             ensureClient(url, fapiClient);
         }
     }

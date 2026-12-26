@@ -9,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import com.fc.fc_ajdk.core.crypto.KeyTools;
 import com.fc.fc_ajdk.data.fcData.DockItem;
 import com.fc.fc_ajdk.data.fcData.ImMessage;
+import com.fc.fc_ajdk.data.fcData.ImType;
 import com.fc.fc_ajdk.db.LocalDB;
 import com.fc.fc_ajdk.game.GameContent;
 import com.fc.freer.im.InboundGuard;
@@ -22,7 +23,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** A game message counts only from its Square's own DOCK, whose clock runs the game (GAME_SPEC §4). */
+/** A game message counts only from its chat's own DOCK, whose clock runs the game (GAME_SPEC §4). */
 @RunWith(AndroidJUnit4.class)
 public class GameDockRuleTest {
 
@@ -60,12 +61,21 @@ public class GameDockRuleTest {
 
     @Test
     public void aCopyOnAnotherDockIsDroppedAndDoesNotBlockTheRealOne() {
-        ImMessage move = ImMessage.createGame(BOB, SQUARE, GameContent.accept(ME + ".00000000000000a1"));
+        check(ImType.SQUARE);
+    }
+
+    @Test
+    public void theSameInARoom() {
+        check(ImType.ROOM);
+    }
+
+    private static void check(ImType type) {
+        ImMessage move = ImMessage.createGame(type, BOB, SQUARE, GameContent.accept(ME + ".00000000000000a1"));
         move.setId("0000000000000007");
         InboundGuard guard = new InboundGuard(ME, memoryDb());
         DockItemRouter router = new DockItemRouter(ME);
         router.setInboundGuard(guard);
-        router.setGameDockCheck((square, url) -> SQUARE.equals(square) && "fudp://square".equals(url));
+        router.setGameDockCheck((m, url) -> m.getType() == type && SQUARE.equals(m.getTargetId()) && "fudp://square".equals(url));
 
         router.routeItems(List.of(item("d1", move)), "fudp://other");
         assertFalse(guard.isReplay(move));

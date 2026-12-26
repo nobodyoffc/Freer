@@ -2333,6 +2333,7 @@
     <string name="room_updated">房间已更新</string>
     <string name="room_created">房间已创建</string>
     <string name="room_name_required">房间名称不能为空</string>
+    <string name="room_dock_required">请为房间选择一个 DOCK 服务器</string>
     <string name="select_room_members">选择房间成员</string>
     <string name="members_added_count">已添加 %d 位成员</string>
     <string name="member_removed">已移除成员</string>
@@ -3544,7 +3545,7 @@
     <string name="game_games">游戏</string>
     <string name="game_unknown">对局</string>
     <string name="game_start">开一局</string>
-    <string name="game_gomoku_about">五子连珠即胜。应战者执黑先行，广场里人人可观战。</string>
+    <string name="game_gomoku_about">五子连珠即胜。应战者执黑先行，这里人人可观战。</string>
     <string name="game_running_in">“%s”中正在进行</string>
     <string name="game_none_running">这里暂时没有进行中的对局。</string>
     <string name="game_clock_live">快棋：每步 2 分钟</string>
@@ -3585,7 +3586,7 @@
     <string name="game_you">你</string>
     <string name="game_vs">对</string>
     <string name="game_busy">这一局你的上一条消息仍在发送</string>
-    <string name="game_chat_hint">对广场说点什么</string>
+    <string name="game_chat_hint">说点什么</string>
     <string name="game_board_description">五子棋盘，已走 %d 步</string>
     <string name="game_time_days">%1$d 天 %2$d 小时</string>
 </resources>

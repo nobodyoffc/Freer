@@ -103,6 +103,17 @@ public abstract class BaseHandler {
     }
 
 
+    /** Days the DOCK should keep a message, or null for its default. */
+    private java.util.function.Function<ImMessage, Integer> keepDays;
+
+    public void setKeepDays(java.util.function.Function<ImMessage, Integer> keepDays) {
+        this.keepDays = keepDays;
+    }
+
+    protected Integer daysToKeep(ImMessage message) {
+        return keepDays == null ? null : keepDays.apply(message);
+    }
+
     // Listener for incoming messages
     protected MessageListener messageListener;
 

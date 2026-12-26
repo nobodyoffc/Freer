@@ -173,17 +173,6 @@ public class SquareHandler extends BaseHandler {
         }
     }
     
-    /** Days the DOCK should keep a message, or null for its default. */
-    private java.util.function.Function<ImMessage, Integer> keepDays;
-
-    public void setKeepDays(java.util.function.Function<ImMessage, Integer> keepDays) {
-        this.keepDays = keepDays;
-    }
-
-    private Integer daysToKeep(ImMessage message) {
-        return keepDays == null ? null : keepDays.apply(message);
-    }
-
     @Override
     public void handleIncoming(ImMessage message) {
         if (message == null) return;

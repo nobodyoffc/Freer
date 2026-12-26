@@ -20,7 +20,7 @@ import com.fc.freer.im.ImManager;
 import com.fc.freer.manager.FidManager;
 
 /**
- * A game's card in a Square's chat (GAME_SPEC §2), one per game. It follows
+ * A game's card in a Square's or Room's chat (GAME_SPEC §2), one per game. It follows
  * the game by itself for as long as it is on screen.
  */
 public class GameCardView extends LinearLayout implements GameBoard.Listener {
@@ -33,7 +33,8 @@ public class GameCardView extends LinearLayout implements GameBoard.Listener {
     private Button open;
 
     private ImMessage message;
-    private String me, squareId, gameId;
+    private String me, chat, targetId, gameId;
+    private ImType type;
     private final Runnable tick = this::tick;
 
     public GameCardView(Context context, @Nullable AttributeSet attrs) {
@@ -62,7 +63,9 @@ public class GameCardView extends LinearLayout implements GameBoard.Listener {
     public void bind(ImMessage challenge, String liveFid) {
         message = challenge;
         me = liveFid;
-        squareId = challenge.getTargetId();
+        type = challenge.getType();
+        targetId = challenge.getTargetId();
+        chat = GameBoard.chatKey(type, targetId);
         GameContent c = GameContent.parse(challenge.getContent());
         gameId = c == null ? null : c.gameId;
         refresh();
@@ -92,8 +95,8 @@ public class GameCardView extends LinearLayout implements GameBoard.Listener {
     }
 
     @Override
-    public void onGameChanged(String squareId, String gameId) {
-        if (gameId.equals(this.gameId)) refresh();
+    public void onGameChanged(String chat, String gameId) {
+        if (chat.equals(this.chat) && gameId.equals(this.gameId)) refresh();
     }
 
     private static ImManager im() {
@@ -110,8 +113,8 @@ public class GameCardView extends LinearLayout implements GameBoard.Listener {
         ImManager im = im();
         GameBoard board = board();
         if (message == null || getVisibility() != VISIBLE || board == null) return;
-        SquareGames.Game game = gameId == null ? null : board.game(squareId, gameId);
-        long now = board.dockTime(squareId, System.currentTimeMillis());
+        SquareGames.Game game = gameId == null ? null : board.game(chat, gameId);
+        long now = board.dockTime(chat, System.currentTimeMillis());
         title.setText(GameText.title(getContext(), game));
 
         if (game == null) {
@@ -143,17 +146,17 @@ public class GameCardView extends LinearLayout implements GameBoard.Listener {
 
         SquareGames.Status s = game.statusAt(now);
         boolean canOpen = started || s == SquareGames.Status.OPEN;
-        boolean canAccept = game.canAccept(me, now) && GameActions.canPlayIn(im, ImType.SQUARE, squareId);
+        boolean canAccept = game.canAccept(me, now) && GameActions.canPlayIn(im, type, targetId);
         open.setVisibility(canOpen ? VISIBLE : GONE);
         open.setText(canAccept ? R.string.game_accept : R.string.game_watch);
         open.setOnClickListener(v -> {
             if (canAccept && board.pending(gameId) == null) {
-                GameActions.send(getContext(), im, squareId, GameContent.accept(gameId));
+                GameActions.send(getContext(), im, type, targetId, GameContent.accept(gameId));
             }
-            GameActions.open(getContext(), squareId, gameId);
+            GameActions.open(getContext(), type, targetId, gameId);
         });
         if (canOpen) {
-            setOnClickListener(v -> GameActions.open(getContext(), squareId, gameId));
+            setOnClickListener(v -> GameActions.open(getContext(), type, targetId, gameId));
         } else {
             setOnClickListener(null);
             setClickable(false);

@@ -21,7 +21,6 @@ import com.fc.fc_ajdk.data.fcData.Conversation;
 import com.fc.fc_ajdk.data.fcData.Hat;
 import com.fc.fc_ajdk.data.fcData.ImMessage;
 import com.fc.fc_ajdk.data.fcData.ImType;
-import com.fc.fc_ajdk.data.feipData.Square;
 import com.fc.fc_ajdk.game.GameContent;
 import com.fc.fc_ajdk.game.Gomoku;
 import com.fc.fc_ajdk.game.SquareGames;
@@ -38,17 +37,18 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * One Square game with the Square's chat under it (GAME_SPEC §2): the players
+ * One game with its Square's or Room's chat under it (GAME_SPEC §2): the players
  * play, everyone else watches, supports a side and talks.
  */
 public class GameActivity extends AppCompatActivity implements GameBoard.Listener, ImManager.ImListener {
 
-    public static final String EXTRA_SQUARE_ID = "square_id";
     public static final String EXTRA_GAME_ID = "game_id";
 
     private static final int CHAT_ROWS = 50;
 
-    private String squareId, gameId, me;
+    private ImType type;
+    /** The chat, and its name on the board. */
+    private String targetId, chatKey, gameId, me;
     private ImManager im;
     private GameBoard board;
 
@@ -87,15 +87,17 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
         setContentView(R.layout.activity_game);
         ToolbarUtils.setupToolbar(this, getString(R.string.game_gomoku));
 
-        squareId = getIntent().getStringExtra(EXTRA_SQUARE_ID);
+        type = GameActions.typeFrom(getIntent());
+        targetId = getIntent().getStringExtra(GameActions.EXTRA_CHAT_ID);
         gameId = getIntent().getStringExtra(EXTRA_GAME_ID);
         FidManager fids = FidManager.getInstance();
         im = fids == null ? null : fids.getImManager();
         board = im == null ? null : im.getGameBoard();
-        if (squareId == null || gameId == null || board == null) {
+        if (type == null || targetId == null || gameId == null || board == null) {
             finish();
             return;
         }
+        chatKey = GameBoard.chatKey(type, targetId);
         me = im.getLiveFid();
         bindViews();
         loadChat();
@@ -124,15 +126,13 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
         input = findViewById(R.id.game_input);
         ImageButton send = findViewById(R.id.game_send);
 
-        Square square = im.getSquare(squareId);
-        TextView squareName = findViewById(R.id.game_square_name);
-        squareName.setText(square == null ? "" : square.getName());
+        ((TextView) findViewById(R.id.game_square_name)).setText(GameActions.chatName(im, type, targetId));
 
         accept.setOnClickListener(v -> act(GameContent.accept(gameId)));
         cancel.setOnClickListener(v -> act(GameContent.cancel(gameId)));
         place.setOnClickListener(v -> placeChosen());
         claim.setOnClickListener(v -> {
-            SquareGames.Game game = board.game(squareId, gameId);
+            SquareGames.Game game = board.game(chatKey, gameId);
             if (game != null) act(GameContent.claim(gameId, Gomoku.count(game.moves())));
         });
         resign.setOnClickListener(v -> DialogUtils.show(new AlertDialog.Builder(this)
@@ -158,10 +158,10 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
         LinearLayoutManager layout = new LinearLayoutManager(this);
         layout.setStackFromEnd(true);
         chat.setLayoutManager(layout);
-        chatAdapter = new MessageAdapter(messages, me, ImType.SQUARE, new QuietChat());
+        chatAdapter = new MessageAdapter(messages, me, type, new QuietChat());
         chat.setAdapter(chatAdapter);
         send.setOnClickListener(v -> say());
-        boolean member = im.getSquareHandler() != null && im.getSquareHandler().isMember(squareId, me);
+        boolean member = GameActions.isMember(im, type, targetId);
         // The row itself stays: it also holds Back.
         input.setVisibility(member ? View.VISIBLE : View.GONE);
         send.setVisibility(member ? View.VISIBLE : View.GONE);
@@ -176,7 +176,7 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
         if (board == null || boardView == null) return;
         board.addListener(this);
         im.addListener(this);
-        im.setActiveChatDock(ImType.SQUARE, squareId);
+        im.setActiveChatDock(type, targetId);
         loadChat();
         handler.removeCallbacks(tick);
         handler.post(tick);
@@ -195,22 +195,22 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
     // ---- the game ----
 
     @Override
-    public void onGameChanged(String squareId, String gameId) {
-        if (gameId.equals(this.gameId)) refresh();
+    public void onGameChanged(String chat, String gameId) {
+        if (chat.equals(chatKey) && gameId.equals(this.gameId)) refresh();
     }
 
     private long dockNow() {
-        return board.dockTime(squareId, System.currentTimeMillis());
+        return board.dockTime(chatKey, System.currentTimeMillis());
     }
 
     private boolean act(String json) {
-        boolean sent = GameActions.send(this, im, squareId, json);
+        boolean sent = GameActions.send(this, im, type, targetId, json);
         refresh();
         return sent;
     }
 
     private void onPoint(String point) {
-        SquareGames.Game game = board.game(squareId, gameId);
+        SquareGames.Game game = board.game(chatKey, gameId);
         if (game == null || board.pending(gameId) != null || !mayPlay()
                 || game.movesWith(me, point, dockNow()) == null) {
             return;
@@ -224,7 +224,7 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
     }
 
     private void placeChosen() {
-        SquareGames.Game game = board.game(squareId, gameId);
+        SquareGames.Game game = board.game(chatKey, gameId);
         String moves = game == null || chosen == null ? null : game.movesWith(me, chosen, dockNow());
         if (moves == null) return;
         chosen = null;
@@ -232,24 +232,24 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
     }
 
     private void offerRematch() {
-        SquareGames.Game game = board.game(squareId, gameId);
+        SquareGames.Game game = board.game(chatKey, gameId);
         if (game == null || !game.isPlayer(me) || game.blackInRematch() == null) return;
         String other = me.equals(game.black()) ? game.white() : game.black();
         String next = GameContent.newGameId(me);
-        if (GameActions.send(this, im, squareId, GameContent.challenge(next, game.clock, other,
+        if (GameActions.send(this, im, type, targetId, GameContent.challenge(next, game.clock, other,
                 me.equals(game.blackInRematch()) ? GameContent.BlackIs.CHALLENGER : GameContent.BlackIs.ACCEPTER))) {
-            GameActions.open(this, squareId, next);
+            GameActions.open(this, type, targetId, next);
             finish();
         }
     }
 
     private boolean mayPlay() {
-        return GameActions.canPlayIn(im, ImType.SQUARE, squareId);
+        return GameActions.canPlayIn(im, type, targetId);
     }
 
     private void refresh() {
         if (isFinishing() || boardView == null) return;
-        SquareGames.Game game = board.game(squareId, gameId);
+        SquareGames.Game game = board.game(chatKey, gameId);
         GameBoard.Pending sending = board.pending(gameId);
         long now = dockNow();
         boolean idle = sending == null;
@@ -317,7 +317,7 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
         view.setVisibility(shown ? View.VISIBLE : View.GONE);
     }
 
-    // ---- the Square's chat ----
+    // ---- the chat ----
 
     private static boolean isTalk(ImMessage m) {
         return m.getContentType() != ContentType.GAME;
@@ -326,18 +326,18 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
     private void loadChat() {
         if (chatAdapter == null) return;
         messages.clear();
-        for (ImMessage m : im.getMessages(ImType.SQUARE, squareId, CHAT_ROWS, null, null)) {
+        for (ImMessage m : im.getMessages(type, targetId, CHAT_ROWS, null, null)) {
             if (isTalk(m)) messages.add(0, m);
         }
         chatAdapter.notifyDataSetChanged();
         chat.scrollToPosition(Math.max(0, messages.size() - 1));
-        im.markConversationAsRead(ImType.SQUARE, squareId);
+        im.markConversationAsRead(type, targetId);
     }
 
     private void say() {
         String text = input.getText().toString().trim();
         if (text.isEmpty()) return;
-        ImMessage message = ImMessage.createText(ImType.SQUARE, me, squareId, text);
+        ImMessage message = ImMessage.createText(type, me, targetId, text);
         input.setText("");
         im.send(message);
         append(message);
@@ -352,13 +352,13 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
 
     @Override
     public void onMessageReceived(ImMessage message) {
-        if (message.getType() != ImType.SQUARE || !squareId.equals(message.getTargetId())
+        if (message.getType() != type || !targetId.equals(message.getTargetId())
                 || me.equals(message.getSenderId())) {
             return;
         }
         runOnUiThread(() -> {
             if (isTalk(message)) append(message);
-            im.markConversationAsRead(ImType.SQUARE, squareId);
+            im.markConversationAsRead(type, targetId);
         });
     }
 
@@ -375,6 +375,12 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
     @Override
     public void onMessageAmended(ImMessage original) {
         onMessageSent(original);
+    }
+
+    /** A Room's key came: what it opens can be read here too. */
+    @Override
+    public void onMessagesRedecrypted(String entityId, List<ImMessage> opened) {
+        if (targetId.equals(entityId)) runOnUiThread(this::loadChat);
     }
 
     @Override public void onConversationUpdated(Conversation conversation) {}

@@ -253,9 +253,9 @@ public class ImMessage extends FcEntity {
         return msg;
     }
     
-    /** Create a GAME message for a Square (GAME_SPEC §3): {@code json} is a GameContent. */
-    public static ImMessage createGame(String senderId, String squareId, String json) {
-        ImMessage msg = createBase(ImType.SQUARE, senderId, squareId, ContentType.GAME);
+    /** Create a GAME message for a Square or Room (GAME_SPEC §3): {@code json} is a GameContent. */
+    public static ImMessage createGame(ImType type, String senderId, String targetId, String json) {
+        ImMessage msg = createBase(type, senderId, targetId, ContentType.GAME);
         msg.setContent(json);
         return msg;
     }

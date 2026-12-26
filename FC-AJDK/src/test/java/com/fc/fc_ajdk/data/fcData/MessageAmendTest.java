@@ -172,7 +172,7 @@ public class MessageAmendTest {
     @Test
     public void aGameIsNeitherEditedNorWithdrawn() {
         ImMessage text = ImMessage.createText(ImType.SQUARE, "me", "square", "hi");
-        ImMessage game = ImMessage.createGame("me", "square", "{}");
+        ImMessage game = ImMessage.createGame(ImType.SQUARE, "me", "square", "{}");
         for (ImMessage m : new ImMessage[] {text, game}) {
             m.setId("0000000000000001");
             m.setStatus(MessageStatus.SENT);

@@ -256,6 +256,7 @@ public class RoomActivity extends BaseCryptoActivity implements ConversationAdap
         adapter.setMentioned(MentionBanner.bind(this, imManager, liveFid, ImType.ROOM));
         // Groups here with announcements not yet confirmed: a banner row each.
         AnnouncementBanner.bind(this, imManager, liveFid, ImType.ROOM);
+        com.fc.freer.game.GameActions.addMyMoves(this, imManager, liveFid, ImType.ROOM);
         filterConversations(searchEditText.getText().toString());
         swipeRefreshLayout.setRefreshing(false);
     }

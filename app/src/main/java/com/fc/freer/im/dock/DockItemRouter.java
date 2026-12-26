@@ -56,10 +56,10 @@ public class DockItemRouter {
         this.inboundGuard = guard;
     }
 
-    /** Whether a DOCK URL is the one serving a Square, by its id. */
-    private java.util.function.BiPredicate<String, String> gameDockCheck;
+    /** Whether a DOCK URL is the one serving a game message's Square or Room. */
+    private java.util.function.BiPredicate<ImMessage, String> gameDockCheck;
 
-    public void setGameDockCheck(java.util.function.BiPredicate<String, String> check) {
+    public void setGameDockCheck(java.util.function.BiPredicate<ImMessage, String> check) {
         this.gameDockCheck = check;
     }
 
@@ -149,11 +149,11 @@ public class DockItemRouter {
             message.setDeliveryMethod(DeliveryMethod.DOCK_STORED);
             message.setDockTime(item.getCreateTime());
 
-            // A game runs on its Square's DOCK's clock (GAME_SPEC §4), so a copy put on
+            // A game runs on its chat's DOCK's clock (GAME_SPEC §4), so a copy put on
             // another DOCK counts for nothing. Dropped before the guard remembers it: the
             // real one must still be taken in.
             if (message.getContentType() == ContentType.GAME
-                    && (gameDockCheck == null || !gameDockCheck.test(message.getTargetId(), dockUrl))) {
+                    && (gameDockCheck == null || !gameDockCheck.test(message, dockUrl))) {
                 TimberLogger.w(TAG, "Dropped a game message for %s from another DOCK, %s", message.getTargetId(), dockUrl);
                 return false;
             }

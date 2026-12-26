@@ -2,6 +2,7 @@ package com.fc.freer.game;
 
 import static org.junit.Assert.*;
 
+import com.fc.fc_ajdk.data.fcData.ImType;
 import com.fc.fc_ajdk.game.GameContent;
 import com.fc.fc_ajdk.game.SquareGames;
 
@@ -143,5 +144,13 @@ public class GameBoardTest {
         assertEquals(GameBoard.Noted.OPENED, note(1, A, chess));
         assertEquals(SquareGames.Status.UNSUPPORTED, board.game(SQ, G1).status());
         assertEquals(0, board.running(SQ, 2).size());
+    }
+
+    @Test
+    public void aRoomNamedLikeASquareIsAnotherChat() {
+        String square = GameBoard.chatKey(ImType.SQUARE, SQ), room = GameBoard.chatKey(ImType.ROOM, SQ);
+        board.note(square, item(1, A, GameContent.challenge(G1, GameContent.Clock.LIVE, null, null)), 1);
+        assertNotNull(board.game(square, G1));
+        assertNull(board.game(room, G1));
     }
 }

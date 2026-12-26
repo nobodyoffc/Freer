@@ -139,7 +139,7 @@ public class RoomHandler extends BaseHandler {
             // Prefer sending directly to the room's DOCK (cheaper, no relay hop)
             OrgDockInfo orgDock = getOrgDockClient("room", roomId);
             if (orgDock != null) {
-                DockItem dockItem = orgDock.client.dockPut(data, recipients, null, null, "IM");
+                DockItem dockItem = orgDock.client.dockPut(data, recipients, daysToKeep(message), null, "IM");
                 if (dockItem != null && dockItem.getId() != null) {
                     message.setDockId(dockItem.getId());
                     message.setDockUrl(orgDock.dockUrl);
@@ -158,6 +158,12 @@ public class RoomHandler extends BaseHandler {
             // Fallback: resolve room's DOCK URL and forward via user's own DOCK
             String targetDockUrl = resolveRoomDockUrl(room);
 
+            // On our own DOCK a move would reach nobody, and never come back to us either.
+            if (targetDockUrl == null && message.getContentType() == ContentType.GAME) {
+                notifyError("Cannot find the room's DOCK");
+                return SendResult.RETRY_TRANSIENT;
+            }
+
             if (targetDockUrl != null && dockAvailabilityChecker != null
                     && !dockAvailabilityChecker.isDockReachable(targetDockUrl)) {
                 notifyError("Cannot reach room's DOCK server: " + targetDockUrl);
@@ -169,7 +175,7 @@ public class RoomHandler extends BaseHandler {
                 notifyError("DOCK service not available. Configure DOCK in home settings.");
                 return SendResult.RETRY_TRANSIENT;
             }
-            DockItem dockItem = dockClient.dockPut(data, recipients, null, targetDockUrl, "IM");
+            DockItem dockItem = dockClient.dockPut(data, recipients, daysToKeep(message), targetDockUrl, "IM");
 
             if (dockItem != null && dockItem.getId() != null) {
                 message.setDockId(dockItem.getId());
@@ -199,6 +205,12 @@ public class RoomHandler extends BaseHandler {
         if (message == null) return;
         
         String roomId = message.getTargetId();
+
+        // Every app must take the same game messages, so an open one counts for none (GAME_SPEC §3).
+        if (message.getContentType() == ContentType.GAME && !message.isSealed()) {
+            TimberLogger.w(TAG, "Dropped a game message in room %s that was not sealed", roomId);
+            return;
+        }
         
         if (message.isSealed()) {
             Long version = message.getSymkeyVersion();

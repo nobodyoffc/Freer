@@ -2379,6 +2379,7 @@
     <string name="room_updated">Room updated</string>
     <string name="room_created">Room created</string>
     <string name="room_name_required">Room name is required</string>
+    <string name="room_dock_required">Choose a DOCK server for the Room</string>
     <string name="select_room_members">Select room members</string>
     <string name="members_added_count">%d member(s) added</string>
     <string name="member_removed">Member removed</string>
@@ -3637,7 +3638,7 @@
     <string name="game_you">You</string>
     <string name="game_vs">vs</string>
     <string name="game_busy">Your last message for this game is still being sent</string>
-    <string name="game_chat_hint">Say something to the Square</string>
+    <string name="game_chat_hint">Say something here</string>
     <string name="game_board_description">Gomoku board, %d moves played</string>
     <string name="game_time_days">%1$dd %2$dh</string>
 </resources>

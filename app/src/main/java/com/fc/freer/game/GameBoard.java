@@ -1,5 +1,6 @@
 package com.fc.freer.game;
 
+import com.fc.fc_ajdk.data.fcData.ImType;
 import com.fc.fc_ajdk.game.GameContent;
 import com.fc.fc_ajdk.game.SquareGames;
 import com.google.gson.JsonObject;
@@ -15,22 +16,22 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
 
 /**
- * The games of every Square of one identity: the GAME messages taken in, kept
+ * The games of every chat of one identity: the GAME messages taken in, kept
  * on this device, and what {@link SquareGames} makes of them. The state is
  * always worked out from the messages and never stored itself.
  */
 public final class GameBoard {
 
-    /** Where the messages are kept: one map of strings per Square. */
+    /** Where the messages are kept: one map of strings per chat, by its {@link #chatKey}. */
     public interface Store {
-        Map<String, String> load(String squareId);
-        void put(String squareId, String key, String value);
-        void clear(String squareId);
+        Map<String, String> load(String chat);
+        void put(String chat, String key, String value);
+        void clear(String chat);
     }
 
     /** A game changed, or something of ours for it was sent or failed. On the main thread. */
     public interface Listener {
-        void onGameChanged(String squareId, String gameId);
+        void onGameChanged(String chat, String gameId);
     }
 
     public enum Noted {
@@ -42,9 +43,9 @@ public final class GameBoard {
     }
 
     /** Something we sent that the DOCK has not returned yet. */
-    public record Pending(String messageId, String squareId, GameContent content, long sentAt) {}
+    public record Pending(String messageId, String chat, GameContent content, long sentAt) {}
 
-    private static final class Square {
+    private static final class Chat {
         /** By game, then by sender and message id. */
         final Map<String, Map<String, SquareGames.Item>> items = new HashMap<>();
         /** Every challenge by its challenger: a newer one replaces an open one. */
@@ -53,9 +54,17 @@ public final class GameBoard {
         final DockClock clock = new DockClock();
     }
 
+    /**
+     * How a chat is named here. A Room's id is chosen by whoever made it, so its
+     * type is part of the key: it must never be taken for a Square's.
+     */
+    public static String chatKey(ImType type, String targetId) {
+        return type == ImType.SQUARE ? targetId : type.name() + "_" + targetId;
+    }
+
     private final Store store;
     private final Executor listenerExecutor;
-    private final Map<String, Square> squares = new HashMap<>();
+    private final Map<String, Chat> chats = new HashMap<>();
     /** By game: one act of ours at a time. */
     private final Map<String, Pending> pending = new HashMap<>();
     /** By game: the message id of our last act there, if it was given up. */
@@ -76,63 +85,63 @@ public final class GameBoard {
     }
 
     /**
-     * Take in a GAME message as the Square's DOCK stored it. The caller has
+     * Take in a GAME message as the chat's DOCK stored it. The caller has
      * verified its signature and that its sender is a member.
      *
      * @param now this phone's clock
      */
-    public Noted note(String squareId, SquareGames.Item item, long now) {
+    public Noted note(String chat, SquareGames.Item item, long now) {
         GameContent c = GameContent.parse(item.content());
         if (c == null) return Noted.IGNORED;
         boolean opened;
         synchronized (this) {
-            Square square = square(squareId);
-            square.clock.arrived(item.time(), now);
+            Chat kept = chat(chat);
+            kept.clock.arrived(item.time(), now);
             Pending mine = pending.get(c.gameId);
             if (mine != null && mine.messageId.equals(item.messageId())) {
-                square.clock.sent(item.time(), mine.sentAt);
+                kept.clock.sent(item.time(), mine.sentAt);
                 pending.remove(c.gameId);
             }
             // Given up, yet it had arrived.
             unsent.remove(c.gameId, item.messageId());
             opened = c.op == GameContent.Op.CHALLENGE && item.sender().equals(GameContent.challengerOf(c.gameId))
-                    && !hasChallenge(square, c.gameId);
-            if (!add(square, c, item)) return Noted.IGNORED;
+                    && !hasChallenge(kept, c.gameId);
+            if (!add(kept, c, item)) return Noted.IGNORED;
             JsonObject o = new JsonObject();
             o.addProperty("dockId", item.dockId());
             o.addProperty("time", item.time());
             o.addProperty("sender", item.sender());
             o.addProperty("messageId", item.messageId());
             o.addProperty("content", item.content());
-            store.put(squareId, key(item), o.toString());
+            store.put(chat, key(item), o.toString());
         }
-        changed(squareId, c.gameId);
+        changed(chat, c.gameId);
         return opened ? Noted.OPENED : Noted.CHANGED;
     }
 
     /** The game as its messages have it, or null when its challenge is not known. */
-    public synchronized SquareGames.Game game(String squareId, String gameId) {
-        Square square = square(squareId);
-        SquareGames.Game known = square.games.get(gameId);
+    public synchronized SquareGames.Game game(String chat, String gameId) {
+        Chat kept = chat(chat);
+        SquareGames.Game known = kept.games.get(gameId);
         if (known != null) return known;
-        Map<String, SquareGames.Item> own = square.items.get(gameId);
+        Map<String, SquareGames.Item> own = kept.items.get(gameId);
         if (own == null) return null;
         // Only the challenger's other challenges can touch this game: they replace it while it is open.
         Map<String, SquareGames.Item> all = new HashMap<>(own);
-        for (SquareGames.Item i : square.challenges.getOrDefault(GameContent.challengerOf(gameId), List.of())) {
+        for (SquareGames.Item i : kept.challenges.getOrDefault(GameContent.challengerOf(gameId), List.of())) {
             all.put(key(i), i);
         }
         SquareGames.Game game = SquareGames.replay(all.values()).get(gameId);
-        if (game != null) square.games.put(gameId, game);
+        if (game != null) kept.games.put(gameId, game);
         return game;
     }
 
-    /** The games of a Square that wait for {@code fid} to move. */
-    public synchronized List<SquareGames.Game> awaiting(String squareId, String fid, long now) {
+    /** The games of a chat that wait for {@code fid} to move. */
+    public synchronized List<SquareGames.Game> awaiting(String chat, String fid, long now) {
         List<SquareGames.Game> result = new ArrayList<>();
-        long dockNow = dockTime(squareId, now);
-        for (String gameId : new ArrayList<>(square(squareId).items.keySet())) {
-            SquareGames.Game g = game(squareId, gameId);
+        long dockNow = dockTime(chat, now);
+        for (String gameId : new ArrayList<>(chat(chat).items.keySet())) {
+            SquareGames.Game g = game(chat, gameId);
             if (g != null && fid != null && fid.equals(g.toMove()) && !pending.containsKey(gameId)
                     && g.statusAt(dockNow) == SquareGames.Status.PLAYING) {
                 result.add(g);
@@ -141,12 +150,12 @@ public final class GameBoard {
         return result;
     }
 
-    /** The games of a Square being played, then those waiting for a player; the latest active first. */
-    public synchronized List<SquareGames.Game> running(String squareId, long now) {
+    /** The games of a chat being played, then those waiting for a player; the latest active first. */
+    public synchronized List<SquareGames.Game> running(String chat, long now) {
         List<SquareGames.Game> playing = new ArrayList<>(), open = new ArrayList<>();
-        long dockNow = dockTime(squareId, now);
-        for (String gameId : new ArrayList<>(square(squareId).items.keySet())) {
-            SquareGames.Game g = game(squareId, gameId);
+        long dockNow = dockTime(chat, now);
+        for (String gameId : new ArrayList<>(chat(chat).items.keySet())) {
+            SquareGames.Game g = game(chat, gameId);
             if (g == null) continue;
             SquareGames.Status s = g.statusAt(dockNow);
             if (s == SquareGames.Status.PLAYING) playing.add(g);
@@ -160,26 +169,26 @@ public final class GameBoard {
         return playing;
     }
 
-    /** The Square's DOCK's time when this phone's clock says {@code now}. */
-    public synchronized long dockTime(String squareId, long now) {
-        return square(squareId).clock.at(now);
+    /** The chat's DOCK's time when this phone's clock says {@code now}. */
+    public synchronized long dockTime(String chat, long now) {
+        return chat(chat).clock.at(now);
     }
 
-    public synchronized void forget(String squareId) {
-        squares.remove(squareId);
-        store.clear(squareId);
+    public synchronized void forget(String chat) {
+        chats.remove(chat);
+        store.clear(chat);
     }
 
     // ---- ours, on the way ----
 
     /** One of ours is being sent. False when another for the same game still is. */
-    public boolean sending(String squareId, String messageId, GameContent c, long now) {
+    public boolean sending(String chat, String messageId, GameContent c, long now) {
         synchronized (this) {
             if (pending.containsKey(c.gameId)) return false;
-            pending.put(c.gameId, new Pending(messageId, squareId, c, now));
+            pending.put(c.gameId, new Pending(messageId, chat, c, now));
             unsent.remove(c.gameId);
         }
-        changed(squareId, c.gameId);
+        changed(chat, c.gameId);
         return true;
     }
 
@@ -192,7 +201,7 @@ public final class GameBoard {
             pending.remove(gone.content.gameId);
             unsent.put(gone.content.gameId, messageId);
         }
-        changed(gone.squareId, gone.content.gameId);
+        changed(gone.chat, gone.content.gameId);
     }
 
     /** What of ours is on its way for a game, or null. */
@@ -207,46 +216,46 @@ public final class GameBoard {
 
     // ---- inside ----
 
-    private void changed(String squareId, String gameId) {
+    private void changed(String chat, String gameId) {
         listenerExecutor.execute(() -> {
-            for (Listener l : listeners) l.onGameChanged(squareId, gameId);
+            for (Listener l : listeners) l.onGameChanged(chat, gameId);
         });
     }
 
-    private Square square(String squareId) {
-        Square square = squares.get(squareId);
-        if (square != null) return square;
-        square = new Square();
-        for (String value : store.load(squareId).values()) {
+    private Chat chat(String chat) {
+        Chat kept = chats.get(chat);
+        if (kept != null) return kept;
+        kept = new Chat();
+        for (String value : store.load(chat).values()) {
             try {
                 JsonObject o = JsonParser.parseString(value).getAsJsonObject();
                 SquareGames.Item item = new SquareGames.Item(o.get("dockId").getAsString(), o.get("time").getAsLong(),
                         o.get("sender").getAsString(), o.get("messageId").getAsString(), o.get("content").getAsString());
                 GameContent c = GameContent.parse(item.content());
-                if (c != null) add(square, c, item);
+                if (c != null) add(kept, c, item);
             } catch (RuntimeException ignored) {
                 // One unreadable record must not take the others with it.
             }
         }
-        squares.put(squareId, square);
-        return square;
+        chats.put(chat, kept);
+        return kept;
     }
 
-    private static boolean add(Square square, GameContent c, SquareGames.Item item) {
-        if (square.items.computeIfAbsent(c.gameId, k -> new HashMap<>()).putIfAbsent(key(item), item) != null) {
+    private static boolean add(Chat kept, GameContent c, SquareGames.Item item) {
+        if (kept.items.computeIfAbsent(c.gameId, k -> new HashMap<>()).putIfAbsent(key(item), item) != null) {
             return false;
         }
-        square.games.remove(c.gameId);
+        kept.games.remove(c.gameId);
         String challenger = GameContent.challengerOf(c.gameId);
         if (c.op == GameContent.Op.CHALLENGE && item.sender().equals(challenger)) {
-            square.challenges.computeIfAbsent(challenger, k -> new ArrayList<>()).add(item);
-            square.games.keySet().removeIf(id -> GameContent.challengerOf(id).equals(challenger));
+            kept.challenges.computeIfAbsent(challenger, k -> new ArrayList<>()).add(item);
+            kept.games.keySet().removeIf(id -> GameContent.challengerOf(id).equals(challenger));
         }
         return true;
     }
 
-    private static boolean hasChallenge(Square square, String gameId) {
-        for (SquareGames.Item i : square.challenges.getOrDefault(GameContent.challengerOf(gameId), List.of())) {
+    private static boolean hasChallenge(Chat kept, String gameId) {
+        for (SquareGames.Item i : kept.challenges.getOrDefault(GameContent.challengerOf(gameId), List.of())) {
             GameContent c = GameContent.parse(i.content());
             if (c != null && c.gameId.equals(gameId)) return true;
         }

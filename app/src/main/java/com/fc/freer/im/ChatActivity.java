@@ -1658,7 +1658,7 @@ public class ChatActivity extends BaseCryptoActivity
             games.setVisibility(View.VISIBLE);
             games.setOnClickListener(v -> {
                 popup.dismiss();
-                com.fc.freer.game.GameActions.openGames(this, targetId);
+                com.fc.freer.game.GameActions.openGames(this, imType, targetId);
             });
         }
 

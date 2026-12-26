@@ -258,6 +258,12 @@ public class CreateRoomActivity extends BaseCryptoActivity {
             return;
         }
 
+        // Without one, each member's posts would sit on a DOCK the others never read.
+        if (dock.isEmpty()) {
+            ToastUtils.makeText(this, R.string.room_dock_required);
+            return;
+        }
+
         if (imManager == null) {
             ToastUtils.makeText(this, R.string.im_not_ready_try_later);
             return;
@@ -266,10 +272,8 @@ public class CreateRoomActivity extends BaseCryptoActivity {
         // CALL: the relay this room's meetings run on; none means each host's own.
         Map<String, String> home = com.fc.freer.call.CallHome.withCall(null, getText(callInput));
         if (home.isEmpty()) home = null;
-        if (!dock.isEmpty()) {
-            if (home == null) home = new HashMap<>();
-            home.put("DOCK@No1_NrC7", dock);
-        }
+        if (home == null) home = new HashMap<>();
+        home.put("DOCK@No1_NrC7", dock);
 
         List<String> memberFids = null;
         List<KeyInfo> memberKeys = keyCardContainer.getKeyInfoList();

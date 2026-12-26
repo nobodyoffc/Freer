@@ -394,7 +394,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.MessageV
                 return;
             }
 
-            // A Square game is a centred card that follows the game (GAME_SPEC §2).
+            // A game is a centred card that follows the game (GAME_SPEC §2).
             if (message.getContentType() == ContentType.GAME) {
                 incomingContainer.setVisibility(View.GONE);
                 outgoingContainer.setVisibility(View.GONE);

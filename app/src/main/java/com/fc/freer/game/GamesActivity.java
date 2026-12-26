@@ -11,7 +11,6 @@ import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.fc.fc_ajdk.data.fcData.ImType;
-import com.fc.fc_ajdk.data.feipData.Square;
 import com.fc.fc_ajdk.game.GameContent;
 import com.fc.fc_ajdk.game.SquareGames;
 import com.fc.freer.R;
@@ -25,12 +24,12 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
-/** A Square's games: start one, or go to one being played there (GAME_SPEC §2). */
+/** A Square's or Room's games: start one, or go to one being played there (GAME_SPEC §2). */
 public class GamesActivity extends AppCompatActivity implements GameBoard.Listener {
 
-    public static final String EXTRA_SQUARE_ID = "square_id";
-
-    private String squareId, me;
+    private ImType type;
+    /** The chat, and its name on the board. */
+    private String targetId, chat, me;
     private ImManager im;
     private GameBoard board;
     private LinearLayout running;
@@ -53,20 +52,20 @@ public class GamesActivity extends AppCompatActivity implements GameBoard.Listen
         setContentView(R.layout.activity_games);
         ToolbarUtils.setupToolbar(this, getString(R.string.game_games));
 
-        squareId = getIntent().getStringExtra(EXTRA_SQUARE_ID);
+        type = GameActions.typeFrom(getIntent());
+        targetId = getIntent().getStringExtra(GameActions.EXTRA_CHAT_ID);
         FidManager fids = FidManager.getInstance();
         im = fids == null ? null : fids.getImManager();
         board = im == null ? null : im.getGameBoard();
-        if (squareId == null || board == null) {
+        if (type == null || targetId == null || board == null) {
             finish();
             return;
         }
+        chat = GameBoard.chatKey(type, targetId);
         me = im.getLiveFid();
         running = findViewById(R.id.games_running);
-        Square square = im.getSquare(squareId);
-        String name = square == null ? null : square.getName();
         ((TextView) findViewById(R.id.games_running_title)).setText(
-                getString(R.string.game_running_in, name == null ? "" : name));
+                getString(R.string.game_running_in, GameActions.chatName(im, type, targetId)));
         findViewById(R.id.games_gomoku_live).setOnClickListener(v -> start(GameContent.Clock.LIVE));
         findViewById(R.id.games_gomoku_slow).setOnClickListener(v -> start(GameContent.Clock.SLOW));
         findViewById(R.id.btn_back).setOnClickListener(v -> finish());
@@ -77,7 +76,7 @@ public class GamesActivity extends AppCompatActivity implements GameBoard.Listen
         super.onResume();
         if (running == null) return;
         board.addListener(this);
-        im.setActiveChatDock(ImType.SQUARE, squareId);
+        im.setActiveChatDock(type, targetId);
         handler.removeCallbacks(tick);
         handler.post(tick);
     }
@@ -92,13 +91,13 @@ public class GamesActivity extends AppCompatActivity implements GameBoard.Listen
     }
 
     @Override
-    public void onGameChanged(String squareId, String gameId) {
-        if (squareId.equals(this.squareId)) refresh();
+    public void onGameChanged(String chat, String gameId) {
+        if (chat.equals(this.chat)) refresh();
     }
 
     /** Post the challenge and go back to the chat, where its card is. */
     private void start(GameContent.Clock clock) {
-        if (GameActions.send(this, im, squareId,
+        if (GameActions.send(this, im, type, targetId,
                 GameContent.challenge(GameContent.newGameId(me), clock, null, null))) {
             finish();
         }
@@ -107,10 +106,10 @@ public class GamesActivity extends AppCompatActivity implements GameBoard.Listen
     private void refresh() {
         if (isFinishing()) return;
         findViewById(R.id.games_start).setVisibility(
-                GameActions.canPlayIn(im, ImType.SQUARE, squareId) ? View.VISIBLE : View.GONE);
+                GameActions.canPlayIn(im, type, targetId) ? View.VISIBLE : View.GONE);
         long device = System.currentTimeMillis();
-        long now = board.dockTime(squareId, device);
-        List<SquareGames.Game> games = board.running(squareId, device);
+        long now = board.dockTime(chat, device);
+        List<SquareGames.Game> games = board.running(chat, device);
         findViewById(R.id.games_none).setVisibility(games.isEmpty() ? View.VISIBLE : View.GONE);
 
         List<String> ids = new ArrayList<>();
@@ -151,7 +150,7 @@ public class GamesActivity extends AppCompatActivity implements GameBoard.Listen
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.topMargin = pad / 2;
         row.setLayoutParams(lp);
-        row.setOnClickListener(v -> GameActions.open(this, squareId, gameId));
+        row.setOnClickListener(v -> GameActions.open(this, type, targetId, gameId));
         return row;
     }
 
