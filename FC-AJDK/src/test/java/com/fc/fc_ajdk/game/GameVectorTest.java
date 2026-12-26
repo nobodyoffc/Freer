@@ -52,15 +52,16 @@ public class GameVectorTest {
             JsonObject o = new JsonObject();
             o.addProperty("id", g.id);
             o.addProperty("status", g.statusAt(now).name());
-            o.addProperty("black", g.black());
-            o.addProperty("white", g.white());
+            o.addProperty("first", g.first());
+            o.addProperty("second", g.second());
             o.addProperty("moves", g.moves());
             o.addProperty("lastTime", g.lastTime());
             o.addProperty("end", g.end() == null ? null : g.end().name());
             o.addProperty("winner", g.winner());
-            o.addProperty("line", Gomoku.winningLine(g.moves()));
-            o.add("blackSupporters", new Gson().toJsonTree(g.supporters(GameContent.Side.BLACK).toArray()));
-            o.add("whiteSupporters", new Gson().toJsonTree(g.supporters(GameContent.Side.WHITE).toArray()));
+            o.addProperty("line", g.kind == GameKind.GOMOKU ? Gomoku.winningLine(g.moves()) : "");
+            o.addProperty("draw", g.drawOfferedBy());
+            o.add("firstSupporters", new Gson().toJsonTree(g.supporters(GameContent.Side.FIRST).toArray()));
+            o.add("secondSupporters", new Gson().toJsonTree(g.supporters(GameContent.Side.SECOND).toArray()));
             o.addProperty("catchingUp", g.isCatchingUp());
             games.add(o);
         }
@@ -72,20 +73,20 @@ public class GameVectorTest {
     void playsThroughTheWriters() {
         String id = GameContent.newGameId(ALICE);
         List<SquareGames.Item> items = new ArrayList<>();
-        add(items, ALICE, GameContent.challenge(id, GameContent.Clock.LIVE, null, null));
+        add(items, ALICE, GameContent.challenge(GameKind.GOMOKU, id, GameContent.Clock.LIVE, null, null));
         assertTrue(game(items, id).canAccept(BOB, 2));
         assertFalse(game(items, id).canAccept(ALICE, 2));
 
-        add(items, BOB, GameContent.accept(id));
-        add(items, CAROL, GameContent.support(id, GameContent.Side.WHITE));
+        add(items, BOB, GameContent.accept(GameKind.GOMOKU, id));
+        add(items, CAROL, GameContent.support(GameKind.GOMOKU, id, GameContent.Side.SECOND));
         assertFalse(game(items, id).canSupport(BOB, 5));
 
         SquareGames.Game g = game(items, id);
-        assertNull(g.movesWith(ALICE, "hh", 5), "not white's turn");
+        assertNull(g.movesWith(ALICE, "hh", 5), "not the second player's turn");
         assertNull(g.movesWith(BOB, "hp", 5), "off the board");
         String moves = g.movesWith(BOB, Gomoku.point(7, 7), 5);
         assertEquals("hh", moves);
-        add(items, BOB, GameContent.move(id, moves));
+        add(items, BOB, GameContent.move(GameKind.GOMOKU, id, moves));
 
         g = game(items, id);
         assertEquals(ALICE, g.toMove());
@@ -95,18 +96,28 @@ public class GameVectorTest {
         assertFalse(g.canClaim(BOB, late - 1));
         assertFalse(g.canClaim(ALICE, late));
 
-        items.add(new SquareGames.Item("z", late, BOB, "claim", GameContent.claim(id, 1)));
+        items.add(new SquareGames.Item("z", late, BOB, "claim", GameContent.claim(GameKind.GOMOKU, id, 1)));
         g = game(items, id);
         assertEquals(SquareGames.End.TIMEOUT, g.end());
         assertEquals(BOB, g.winner());
-        assertEquals(ALICE, g.blackInRematch());
+        assertEquals(ALICE, g.firstInRematch());
 
-        GameContent c = GameContent.parse(GameContent.challenge(GameContent.newGameId(BOB),
-                GameContent.Clock.SLOW, ALICE, GameContent.BlackIs.CHALLENGER));
+        String agreed = GameContent.draw(GameKind.GOMOKU, id, 0);
+        List<SquareGames.Item> drawn = new ArrayList<>(items.subList(0, 2));
+        add(drawn, BOB, agreed);
+        assertEquals(BOB, game(drawn, id).drawOfferedBy());
+        assertFalse(game(drawn, id).canDraw(BOB, 5));
+        assertTrue(game(drawn, id).canDraw(ALICE, 5));
+        add(drawn, ALICE, agreed);
+        assertEquals(SquareGames.End.AGREED, game(drawn, id).end());
+        assertEquals(ALICE, game(drawn, id).firstInRematch());
+
+        GameContent c = GameContent.parse(GameContent.challenge(GameKind.GOMOKU, GameContent.newGameId(BOB),
+                GameContent.Clock.SLOW, ALICE, GameContent.FirstIs.CHALLENGER));
         assertEquals(ALICE, c.to);
-        assertEquals(GameContent.BlackIs.CHALLENGER, c.black);
-        assertEquals(GameContent.Op.CANCEL, GameContent.parse(GameContent.cancel(id)).op);
-        assertEquals(GameContent.Op.RESIGN, GameContent.parse(GameContent.resign(id)).op);
+        assertEquals(GameContent.FirstIs.CHALLENGER, c.first);
+        assertEquals(GameContent.Op.CANCEL, GameContent.parse(GameContent.cancel(GameKind.GOMOKU, id)).op);
+        assertEquals(GameContent.Op.RESIGN, GameContent.parse(GameContent.resign(GameKind.GOMOKU, id)).op);
     }
 
     private static void add(List<SquareGames.Item> items, String sender, String content) {

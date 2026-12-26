@@ -1,6 +1,6 @@
 package com.fc.fc_ajdk.game;
 
-import com.fc.fc_ajdk.game.GameContent.BlackIs;
+import com.fc.fc_ajdk.game.GameContent.FirstIs;
 import com.fc.fc_ajdk.game.GameContent.Clock;
 import com.fc.fc_ajdk.game.GameContent.Side;
 
@@ -53,52 +53,75 @@ public final class SquareGames {
         UNSUPPORTED
     }
 
-    public enum End { FIVE, FULL, RESIGN, TIMEOUT }
+    public enum End {
+        /** Gomoku. */
+        FIVE, FULL,
+        /** Chess and Xiangqi. In Xiangqi a stalemate is lost, and so is perpetual check. */
+        CHECKMATE, STALEMATE, MATERIAL, REPETITION, PERPETUAL_CHECK, NO_PROGRESS, TOO_LONG,
+        RESIGN, TIMEOUT, AGREED
+    }
 
     /** One game. Read-only outside this class. */
     public static final class Game {
         public final String id;
         public final String challenger;
         public final long challengedAt;
-        /** Null when unsupported, like {@link #blackIs}. */
+        /** Null when unsupported, like {@link #clock} and {@link #firstIs}. */
+        public final GameKind kind;
         public final Clock clock;
-        public final BlackIs blackIs;
+        public final FirstIs firstIs;
         /** The only FID that may accept, or null for anyone. */
         public final String to;
 
         private Status status;
-        private String black, white;
+        private String first, second;
         private String moves = "";
         private long lastTime;
         private End end;
         private String winner;
-        private final Set<String> blackSupporters = new LinkedHashSet<>();
-        private final Set<String> whiteSupporters = new LinkedHashSet<>();
-        private final List<String> heldBlack = new ArrayList<>();
-        private final List<String> heldWhite = new ArrayList<>();
+        private boolean firstOffers, secondOffers;
+        private final Set<String> firstSupporters = new LinkedHashSet<>();
+        private final Set<String> secondSupporters = new LinkedHashSet<>();
+        private final List<String> heldFirst = new ArrayList<>();
+        private final List<String> heldSecond = new ArrayList<>();
 
         private Game(GameContent c, long time) {
             id = c.gameId;
             challenger = GameContent.challengerOf(c.gameId);
             challengedAt = time;
+            kind = c.kind;
             clock = c.clock;
-            blackIs = c.black;
+            firstIs = c.first;
             to = c.to;
             lastTime = time;
-            status = c.supported ? Status.OPEN : Status.UNSUPPORTED;
+            status = c.kind != null ? Status.OPEN : Status.UNSUPPORTED;
         }
 
         /** The status the messages alone give; see {@link #statusAt} for what to show. */
         public Status status() { return status; }
 
-        /** FID, null until accepted. */
-        public String black() { return black; }
+        /** The FID that moves first, null until accepted. */
+        public String first() { return first; }
 
-        /** FID, null until accepted. */
-        public String white() { return white; }
+        /** The FID that moves second, null until accepted. */
+        public String second() { return second; }
 
-        /** Every move that counts so far, as in {@link Gomoku}. */
+        /** Every move that counts so far, as {@link #kind} writes them. */
         public String moves() { return moves; }
+
+        public int moveCount() {
+            return kind == null ? 0 : kind.rules.count(moves);
+        }
+
+        /** The FID whose offer of a draw stands, or null. */
+        public String drawOfferedBy() {
+            return status != Status.PLAYING ? null : firstOffers ? first : secondOffers ? second : null;
+        }
+
+        /** Whether {@code fid} may offer a draw, or agree to the other player's offer. */
+        public boolean canDraw(String fid, long now) {
+            return statusAt(now) == Status.PLAYING && isPlayer(fid) && !fid.equals(drawOfferedBy());
+        }
 
         /** When the latest event of the game itself was stored: challenge, accept, move or end. */
         public long lastTime() { return lastTime; }
@@ -110,22 +133,22 @@ public final class SquareGames {
         public String winner() { return winner; }
 
         public Set<String> supporters(Side side) {
-            return Collections.unmodifiableSet(side == Side.BLACK ? blackSupporters : whiteSupporters);
+            return Collections.unmodifiableSet(side == Side.FIRST ? firstSupporters : secondSupporters);
         }
 
         /** Moves are known that cannot count yet, because some between are missing. */
         public boolean isCatchingUp() {
-            return status == Status.PLAYING && !(heldBlack.isEmpty() && heldWhite.isEmpty());
+            return status == Status.PLAYING && !(heldFirst.isEmpty() && heldSecond.isEmpty());
         }
 
         public boolean isPlayer(String fid) {
-            return fid != null && (fid.equals(black) || fid.equals(white));
+            return fid != null && (fid.equals(first) || fid.equals(second));
         }
 
         /** The FID to move, or null when nobody is. */
         public String toMove() {
             if (status != Status.PLAYING) return null;
-            return Gomoku.isBlack(Gomoku.count(moves)) ? black : white;
+            return BoardGame.sideOf(moveCount()) == Side.FIRST ? first : second;
         }
 
         /** When the wait for an accept or a move runs out, or null when nothing is waited for. */
@@ -146,14 +169,11 @@ public final class SquareGames {
                     && (to == null || to.equals(fid));
         }
 
-        /** The list to send for {@code fid} playing {@code point}, or null if they may not. */
-        public String movesWith(String fid, String point, long now) {
-            if (fid == null || point == null || point.length() != 2
-                    || statusAt(now) != Status.PLAYING || !fid.equals(toMove())) {
-                return null;
-            }
-            String list = moves + point;
-            return Gomoku.isLegal(list) ? list : null;
+        /** The list to send for {@code fid} making {@code move}, or null if they may not. */
+        public String movesWith(String fid, String move, long now) {
+            if (fid == null || move == null || statusAt(now) != Status.PLAYING || !fid.equals(toMove())) return null;
+            String list = moves + move;
+            return kind.rules.isLegal(list) && kind.rules.count(list) == moveCount() + 1 ? list : null;
         }
 
         /** Whether {@code fid} may claim the win because the other player ran out of time. */
@@ -165,23 +185,25 @@ public final class SquareGames {
             return fid != null && statusAt(now) == Status.PLAYING && !isPlayer(fid);
         }
 
-        /** Who should play black in a rematch: the loser, or white after a draw. Null unless ended. */
-        public String blackInRematch() {
+        /** Who should move first in a rematch: the loser, or whoever was second after a draw. Null unless ended. */
+        public String firstInRematch() {
             if (status != Status.ENDED) return null;
-            return winner == null || winner.equals(black) ? white : black;
+            return winner == null || winner.equals(first) ? second : first;
         }
 
         // ---- applying ----
 
         private void apply(GameContent c, String sender, long time) {
+            // A game's id belongs to the game it was opened for.
+            if (c.kind != kind) return;
             switch (c.op) {
                 case CANCEL -> {
                     if (sender.equals(challenger) && statusAt(time) == Status.OPEN) status = Status.CANCELLED;
                 }
                 case ACCEPT -> {
                     if (!canAccept(sender, time)) return;
-                    black = blackIs == BlackIs.ACCEPTER ? sender : challenger;
-                    white = blackIs == BlackIs.ACCEPTER ? challenger : sender;
+                    first = firstIs == FirstIs.ACCEPTER ? sender : challenger;
+                    second = firstIs == FirstIs.ACCEPTER ? challenger : sender;
                     status = Status.PLAYING;
                     lastTime = time;
                 }
@@ -190,40 +212,53 @@ public final class SquareGames {
                 }
                 case RESIGN -> {
                     if (statusAt(time) == Status.PLAYING && isPlayer(sender)) {
-                        finish(End.RESIGN, sender.equals(black) ? white : black, time);
+                        finish(End.RESIGN, sender.equals(first) ? second : first, time);
                     }
                 }
+                case DRAW -> {
+                    if (!canDraw(sender, time) || c.n != moveCount()) return;
+                    if (sender.equals(first)) firstOffers = true;
+                    else secondOffers = true;
+                    if (firstOffers && secondOffers) finish(End.AGREED, null, time);
+                }
                 case CLAIM -> {
-                    if (canClaim(sender, time) && c.n == Gomoku.count(moves)) finish(End.TIMEOUT, sender, time);
+                    if (canClaim(sender, time) && c.n == moveCount()) finish(End.TIMEOUT, sender, time);
                 }
                 case SUPPORT -> {
                     if (!canSupport(sender, time)) return;
-                    (c.side == Side.BLACK ? whiteSupporters : blackSupporters).remove(sender);
-                    (c.side == Side.BLACK ? blackSupporters : whiteSupporters).add(sender);
+                    (c.side == Side.FIRST ? secondSupporters : firstSupporters).remove(sender);
+                    (c.side == Side.FIRST ? firstSupporters : secondSupporters).add(sender);
                 }
                 default -> { }
             }
         }
 
         private void applyMove(String list, String sender, long time) {
-            boolean lastIsBlack = Gomoku.isBlack(Gomoku.count(list) - 1);
-            if (!sender.equals(lastIsBlack ? black : white)) return;
+            BoardGame rules = kind.rules;
+            boolean byFirst = BoardGame.sideOf(rules.count(list) - 1) == Side.FIRST;
+            if (!sender.equals(byFirst ? first : second)) return;
             if (list.length() <= moves.length() || !list.startsWith(moves)) return;
-            List<String> own = lastIsBlack ? heldBlack : heldWhite;
+            List<String> own = byFirst ? heldFirst : heldSecond;
             if (own.contains(list)) return;
             own.add(list);
             if (own.size() > MAX_HELD) own.remove(0);
 
             String next;
             while (status == Status.PLAYING && (next = nextProven()) != null) {
+                int count = rules.count(next);
+                boolean several = count > moveCount() + 1;
+                boolean firstMoved = BoardGame.sideOf(count - 1) == Side.FIRST;
+                // An offer stands until the other player moves.
+                if (several || firstMoved) secondOffers = false;
+                if (several || !firstMoved) firstOffers = false;
                 moves = next;
                 lastTime = time;
-                heldBlack.removeIf(this::isPast);
-                heldWhite.removeIf(this::isPast);
-                if (!Gomoku.winningLine(moves).isEmpty()) {
-                    finish(End.FIVE, Gomoku.isBlack(Gomoku.count(moves) - 1) ? black : white, time);
-                } else if (Gomoku.count(moves) == Gomoku.MAX_MOVES) {
-                    finish(End.FULL, null, time);
+                heldFirst.removeIf(this::isPast);
+                heldSecond.removeIf(this::isPast);
+                BoardGame.Result result = rules.result(moves);
+                if (result != null) {
+                    finish(result.end(), result.winner() == null ? null
+                            : result.winner() == Side.FIRST ? first : second, time);
                 }
             }
         }
@@ -235,16 +270,18 @@ public final class SquareGames {
         /**
          * A held list whose every new move is signed by the player who made it:
          * either it adds one move, or the other player signed all of it but the
-         * last. The shortest such list, then black's, then the oldest.
+         * last. The shortest such list, then the first
+         * player's, then the oldest.
          */
         private String nextProven() {
+            BoardGame rules = kind.rules;
             String best = null;
-            for (List<String> held : List.of(heldBlack, heldWhite)) {
-                List<String> others = held == heldBlack ? heldWhite : heldBlack;
+            for (List<String> held : List.of(heldFirst, heldSecond)) {
+                List<String> others = held == heldFirst ? heldSecond : heldFirst;
                 for (String list : held) {
-                    boolean proven = list.length() == moves.length() + 2
-                            || others.contains(list.substring(0, list.length() - 2));
-                    if (proven && (best == null || list.length() < best.length())) best = list;
+                    int count = rules.count(list);
+                    boolean proven = count == moveCount() + 1 || others.contains(rules.first(list, count - 1));
+                    if (proven && (best == null || count < rules.count(best))) best = list;
                 }
             }
             return best;

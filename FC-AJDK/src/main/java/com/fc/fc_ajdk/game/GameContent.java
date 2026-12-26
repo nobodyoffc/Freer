@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
  */
 public final class GameContent {
 
-    public enum Op { CHALLENGE, CANCEL, ACCEPT, MOVE, RESIGN, CLAIM, SUPPORT }
+    public enum Op { CHALLENGE, CANCEL, ACCEPT, MOVE, DRAW, RESIGN, CLAIM, SUPPORT }
 
     public enum Clock {
         LIVE(10 * 60_000L, 2 * 60_000L),
@@ -38,13 +38,13 @@ public final class GameContent {
         }
     }
 
-    public enum Side { BLACK, WHITE }
+    /** Who moves first: black in Gomoku, white in Chess, red in Xiangqi. */
+    public enum Side { FIRST, SECOND }
 
-    public enum BlackIs { ACCEPTER, CHALLENGER }
+    public enum FirstIs { ACCEPTER, CHALLENGER }
 
-    public static final String GOMOKU = "gomoku";
     public static final int VERSION = 1;
-    public static final int MAX_BYTES = 2048;
+    public static final int MAX_BYTES = 4096;
 
     private static final int MAX_DEPTH = 8;
     private static final String MARKS = "{}[],:";
@@ -55,29 +55,29 @@ public final class GameContent {
 
     public final Op op;
     public final String gameId;
-    /** False for a CHALLENGE to a game or rules version this app does not know; only op and gameId are then read. */
-    public final boolean supported;
+    /** Null for a CHALLENGE to a game or rules version this app does not know; only op and gameId are then read. */
+    public final GameKind kind;
     /** CHALLENGE. */
     public final Clock clock;
     /** CHALLENGE: the only FID that may accept, or null for anyone. */
     public final String to;
     /** CHALLENGE. */
-    public final BlackIs black;
+    public final FirstIs first;
     /** MOVE: the whole legal move list. */
     public final String moves;
-    /** CLAIM: how many moves had been played. */
+    /** CLAIM and DRAW: how many moves had been played. */
     public final int n;
     /** SUPPORT. */
     public final Side side;
 
-    private GameContent(Op op, String gameId, boolean supported, Clock clock, String to, BlackIs black,
+    private GameContent(Op op, String gameId, GameKind kind, Clock clock, String to, FirstIs first,
                         String moves, int n, Side side) {
         this.op = op;
         this.gameId = gameId;
-        this.supported = supported;
+        this.kind = kind;
         this.clock = clock;
         this.to = to;
-        this.black = black;
+        this.first = first;
         this.moves = moves;
         this.n = n;
         this.side = side;
@@ -102,48 +102,55 @@ public final class GameContent {
 
     // ---- writing ----
 
-    public static String challenge(String gameId, Clock clock, String to, BlackIs black) {
-        JsonObject o = base(Op.CHALLENGE, gameId);
+    public static String challenge(GameKind kind, String gameId, Clock clock, String to, FirstIs first) {
+        JsonObject o = base(kind, Op.CHALLENGE, gameId);
         o.addProperty("clock", clock.name());
         if (to != null && !to.isEmpty()) o.addProperty("to", to);
-        if (black != null) o.addProperty("black", black.name());
+        if (first != null) o.addProperty("first", first.name());
         return GSON.toJson(o);
     }
 
-    public static String cancel(String gameId) {
-        return GSON.toJson(base(Op.CANCEL, gameId));
+    public static String cancel(GameKind kind, String gameId) {
+        return GSON.toJson(base(kind, Op.CANCEL, gameId));
     }
 
-    public static String accept(String gameId) {
-        return GSON.toJson(base(Op.ACCEPT, gameId));
+    public static String accept(GameKind kind, String gameId) {
+        return GSON.toJson(base(kind, Op.ACCEPT, gameId));
     }
 
     /** @param moves the whole list, ending with the new move */
-    public static String move(String gameId, String moves) {
-        JsonObject o = base(Op.MOVE, gameId);
+    public static String move(GameKind kind, String gameId, String moves) {
+        JsonObject o = base(kind, Op.MOVE, gameId);
         o.addProperty("moves", moves);
         return GSON.toJson(o);
     }
 
-    public static String resign(String gameId) {
-        return GSON.toJson(base(Op.RESIGN, gameId));
-    }
-
-    public static String claim(String gameId, int n) {
-        JsonObject o = base(Op.CLAIM, gameId);
+    /** Offers a draw, or agrees to the one offered. */
+    public static String draw(GameKind kind, String gameId, int n) {
+        JsonObject o = base(kind, Op.DRAW, gameId);
         o.addProperty("n", n);
         return GSON.toJson(o);
     }
 
-    public static String support(String gameId, Side side) {
-        JsonObject o = base(Op.SUPPORT, gameId);
+    public static String resign(GameKind kind, String gameId) {
+        return GSON.toJson(base(kind, Op.RESIGN, gameId));
+    }
+
+    public static String claim(GameKind kind, String gameId, int n) {
+        JsonObject o = base(kind, Op.CLAIM, gameId);
+        o.addProperty("n", n);
+        return GSON.toJson(o);
+    }
+
+    public static String support(GameKind kind, String gameId, Side side) {
+        JsonObject o = base(kind, Op.SUPPORT, gameId);
         o.addProperty("side", side.name());
         return GSON.toJson(o);
     }
 
-    private static JsonObject base(Op op, String gameId) {
+    private static JsonObject base(GameKind kind, Op op, String gameId) {
         JsonObject o = new JsonObject();
-        o.addProperty("game", GOMOKU);
+        o.addProperty("game", kind.id);
         o.addProperty("v", VERSION);
         o.addProperty("op", op.name());
         o.addProperty("gameId", gameId);
@@ -169,31 +176,32 @@ public final class GameContent {
             if (game == null || v == null || op == null || gameId == null || !GAME_ID.matcher(gameId).matches()) {
                 return null;
             }
-            if (!GOMOKU.equals(game) || v != VERSION) {
+            GameKind kind = v == VERSION ? GameKind.of(game) : null;
+            if (kind == null) {
                 return op == Op.CHALLENGE
-                        ? new GameContent(op, gameId, false, null, null, null, null, 0, null) : null;
+                        ? new GameContent(op, gameId, null, null, null, null, null, 0, null) : null;
             }
 
             // Every listed field is read whatever the op, so a wrong type is refused the same way everywhere.
-            String clockText = text(o, "clock"), to = text(o, "to"), blackText = text(o, "black");
+            String clockText = text(o, "clock"), to = text(o, "to"), firstText = text(o, "first");
             String moves = text(o, "moves"), sideText = text(o, "side");
             Long n = integer(o, "n");
 
             Clock clock = null;
-            BlackIs black = null;
+            FirstIs first = null;
             Side side = null;
             switch (op) {
                 case CHALLENGE -> {
                     clock = constant(Clock.class, clockText);
-                    black = blackText == null ? BlackIs.ACCEPTER : constant(BlackIs.class, blackText);
+                    first = firstText == null ? FirstIs.ACCEPTER : constant(FirstIs.class, firstText);
                     if (to != null && to.isEmpty()) to = null;
-                    if (clock == null || black == null || challengerOf(gameId).equals(to)) return null;
+                    if (clock == null || first == null || challengerOf(gameId).equals(to)) return null;
                 }
                 case MOVE -> {
-                    if (!Gomoku.isLegal(moves)) return null;
+                    if (!kind.rules.isLegal(moves)) return null;
                 }
-                case CLAIM -> {
-                    if (n == null || n < 0 || n > Gomoku.MAX_MOVES) return null;
+                case CLAIM, DRAW -> {
+                    if (n == null || n < 0 || n > kind.rules.maxMoves()) return null;
                 }
                 case SUPPORT -> {
                     side = constant(Side.class, sideText);
@@ -201,7 +209,7 @@ public final class GameContent {
                 }
                 default -> { }
             }
-            return new GameContent(op, gameId, true, clock, to, black, moves, n == null ? 0 : n.intValue(), side);
+            return new GameContent(op, gameId, kind, clock, to, first, moves, n == null ? 0 : n.intValue(), side);
         } catch (Exception e) {
             return null;
         }
