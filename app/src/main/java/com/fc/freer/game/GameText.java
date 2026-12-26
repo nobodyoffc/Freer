@@ -9,6 +9,8 @@ import android.widget.ImageView;
 import android.widget.TextView;
 
 import com.fc.fc_ajdk.game.GameContent;
+import com.fc.fc_ajdk.game.GameKind;
+import com.fc.fc_ajdk.game.PieceGame;
 import com.fc.fc_ajdk.game.SquareGames;
 import com.fc.freer.R;
 import com.fc.freer.contact.ContactLabel;
@@ -23,7 +25,7 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 /** The words and faces of a game, the same on its card and on its screen. */
-final class GameText {
+public final class GameText {
 
     /** Claims are offered this long after the time ran out, so none is sent too early (GAME_SPEC §5). */
     static final long CLAIM_MARGIN_MS = 10_000;
@@ -34,12 +36,50 @@ final class GameText {
 
     private GameText() {}
 
-    static String title(Context context, SquareGames.Game game) {
-        if (game == null) return context.getString(R.string.game_gomoku);
-        // A game this version does not know, so not to be called Gomoku.
-        if (game.clock == null) return context.getString(R.string.game_unknown);
+    /** @param kind of a game not here yet, when it is known */
+    static String title(Context context, SquareGames.Game game, GameKind kind) {
+        if (game == null && kind != null) return gameName(context, kind);
+        // A game this version does not know.
+        if (game == null || game.kind == null) return context.getString(R.string.game_unknown);
         return context.getString(game.clock == GameContent.Clock.LIVE
-                ? R.string.game_title_live : R.string.game_title_slow);
+                ? R.string.game_title_live : R.string.game_title_slow, gameName(context, game.kind));
+    }
+
+    static String gameName(Context context, GameKind kind) {
+        return context.getString(switch (kind) {
+            case GOMOKU -> R.string.game_gomoku;
+            case CHESS -> R.string.game_chess;
+            case XIANGQI -> R.string.game_xiangqi;
+        });
+    }
+
+    /** What a CHALLENGE says to apps that do not know GAME. */
+    public static String noticeForOlderApps(Context context, GameKind kind) {
+        return context.getString(R.string.game_notice_for_older_apps, gameName(context, kind));
+    }
+
+    /** The colours of the two players: the first, then the second. */
+    static void bindColours(ImageView first, ImageView second, GameKind kind) {
+        first.setImageResource(switch (kind) {
+            case GOMOKU -> R.drawable.game_stone_black;
+            case CHESS -> R.drawable.game_stone_white;
+            case XIANGQI -> R.drawable.game_stone_red;
+        });
+        second.setImageResource(kind == GameKind.GOMOKU ? R.drawable.game_stone_white : R.drawable.game_stone_black);
+    }
+
+    private static boolean isCheck(SquareGames.Game game) {
+        PieceGame pieces = game.kind.pieces();
+        return pieces != null && pieces.position(game.moves()).check;
+    }
+
+    /** Whose offer of a draw stands, in words, or null. */
+    private static String drawOffer(Context context, SquareGames.Game game, String me) {
+        String by = game.drawOfferedBy();
+        if (by == null) return null;
+        if (by.equals(me)) return context.getString(R.string.game_draw_offered_mine);
+        return context.getString(game.isPlayer(me) ? R.string.game_draw_offered : R.string.game_draw_offered_other,
+                name(context, by, me));
     }
 
     /** "You", or the CID or a short FID, with the contact label. */
@@ -74,23 +114,39 @@ final class GameText {
                 return switch (game.end()) {
                     case FIVE -> context.getString(R.string.game_won_five, who);
                     case FULL -> context.getString(R.string.game_draw);
+                    case CHECKMATE -> context.getString(R.string.game_won_checkmate, who);
+                    case STALEMATE -> game.winner() == null ? context.getString(R.string.game_draw_stalemate)
+                            : context.getString(R.string.game_won_stalemate, who);
+                    case PERPETUAL_CHECK -> context.getString(R.string.game_won_perpetual, who);
+                    case MATERIAL -> context.getString(R.string.game_draw_material);
+                    case REPETITION -> context.getString(R.string.game_draw_repetition);
+                    case NO_PROGRESS -> context.getString(R.string.game_draw_no_progress);
+                    case TOO_LONG -> context.getString(R.string.game_draw_too_long);
+                    case AGREED -> context.getString(R.string.game_draw_agreed);
                     case RESIGN -> context.getString(R.string.game_won_resign, who);
                     case TIMEOUT -> context.getString(R.string.game_won_timeout, who);
                 };
             }
             default: {
-                if (game.isCatchingUp()) return context.getString(R.string.game_catching_up);
-                boolean mine = game.toMove().equals(me);
-                String who = name(context, game.toMove(), me);
-                long left = game.deadline() - now;
-                if (left < 0) {
-                    return mine ? context.getString(R.string.game_mine_late)
-                            : context.getString(R.string.game_theirs_late, who);
-                }
-                return mine ? context.getString(R.string.game_mine_to_move, left(context, left))
-                        : context.getString(R.string.game_theirs_to_move, who, left(context, left));
+                String line = turn(context, game, me, now), offer = drawOffer(context, game, me);
+                if (isCheck(game)) line = context.getString(R.string.game_check, line);
+                return offer == null ? line : line + "\n" + offer;
             }
         }
+    }
+
+    /** Whose move it is, and the time left. */
+    private static String turn(Context context, SquareGames.Game game, String me, long now) {
+        if (game.isCatchingUp()) return context.getString(R.string.game_catching_up);
+        boolean mine = game.toMove().equals(me);
+        String who = name(context, game.toMove(), me);
+        long left = game.deadline() - now;
+        if (left < 0) {
+            return mine ? context.getString(R.string.game_mine_late)
+                    : context.getString(R.string.game_theirs_late, who);
+        }
+        return mine ? context.getString(R.string.game_mine_to_move, left(context, left))
+                : context.getString(R.string.game_theirs_to_move, who, left(context, left));
     }
 
     /** 1:05, 3:07:00 or "2d 4h". */

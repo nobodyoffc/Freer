@@ -6,6 +6,7 @@ import com.fc.fc_ajdk.data.fcData.ImMessage;
 import com.fc.fc_ajdk.data.fcData.ImMessageBody;
 import com.fc.fc_ajdk.data.fcData.ImType;
 import com.fc.fc_ajdk.game.GameContent;
+import com.fc.fc_ajdk.game.GameKind;
 import com.fc.freer.im.SealedRow;
 
 import org.junit.Test;
@@ -34,7 +35,7 @@ public class HeldGamesTest {
     });
 
     private static ImMessage message(String sender, int id, long time) {
-        ImMessage m = ImMessage.createGame(ImType.ROOM, sender, "r1", GameContent.accept(A + ".00000000000000a1"));
+        ImMessage m = ImMessage.createGame(ImType.ROOM, sender, "r1", GameContent.accept(GameKind.GOMOKU, A + ".00000000000000a1"));
         m.setId(String.format("%016x", id));
         m.setDockId("d" + id);
         m.setDockTime(time);

@@ -14,6 +14,7 @@ import com.fc.fc_ajdk.data.fcData.ImMessage;
 import com.fc.fc_ajdk.data.fcData.ImType;
 import com.fc.fc_ajdk.data.fcData.MessageStatus;
 import com.fc.fc_ajdk.game.GameContent;
+import com.fc.fc_ajdk.game.GameKind;
 import com.fc.fc_ajdk.game.SquareGames;
 import com.fc.freer.R;
 import com.fc.freer.im.ImManager;
@@ -25,16 +26,17 @@ import com.fc.freer.manager.FidManager;
  */
 public class GameCardView extends LinearLayout implements GameBoard.Listener {
 
-    private TextView title, status, blackName, whiteName, blackSupport, whiteSupport;
-    private ImageView blackFace, whiteFace;
-    private SupportersView blackFans, whiteFans;
+    private TextView title, status, firstName, secondName, firstSupport, secondSupport;
+    private ImageView firstFace, secondFace;
+    private SupportersView firstFans, secondFans;
     private View players;
-    private GomokuBoardView boardView;
+    private GameBoardView boardView;
     private Button open;
 
     private ImMessage message;
     private String me, chat, targetId, gameId;
     private ImType type;
+    private GameKind kind;
     private final Runnable tick = this::tick;
 
     public GameCardView(Context context, @Nullable AttributeSet attrs) {
@@ -47,14 +49,14 @@ public class GameCardView extends LinearLayout implements GameBoard.Listener {
         title = findViewById(R.id.game_card_title);
         status = findViewById(R.id.game_card_status);
         players = findViewById(R.id.game_card_players);
-        blackFace = findViewById(R.id.game_card_black_face);
-        blackName = findViewById(R.id.game_card_black_name);
-        blackSupport = findViewById(R.id.game_card_black_support);
-        whiteFace = findViewById(R.id.game_card_white_face);
-        whiteName = findViewById(R.id.game_card_white_name);
-        whiteSupport = findViewById(R.id.game_card_white_support);
-        blackFans = findViewById(R.id.game_card_black_fans);
-        whiteFans = findViewById(R.id.game_card_white_fans);
+        firstFace = findViewById(R.id.game_card_first_face);
+        firstName = findViewById(R.id.game_card_first_name);
+        firstSupport = findViewById(R.id.game_card_first_support);
+        secondFace = findViewById(R.id.game_card_second_face);
+        secondName = findViewById(R.id.game_card_second_name);
+        secondSupport = findViewById(R.id.game_card_second_support);
+        firstFans = findViewById(R.id.game_card_first_fans);
+        secondFans = findViewById(R.id.game_card_second_fans);
         boardView = findViewById(R.id.game_card_board);
         open = findViewById(R.id.game_card_open);
     }
@@ -68,6 +70,7 @@ public class GameCardView extends LinearLayout implements GameBoard.Listener {
         chat = GameBoard.chatKey(type, targetId);
         GameContent c = GameContent.parse(challenge.getContent());
         gameId = c == null ? null : c.gameId;
+        kind = c == null ? null : c.kind;
         refresh();
     }
 
@@ -115,7 +118,7 @@ public class GameCardView extends LinearLayout implements GameBoard.Listener {
         if (message == null || getVisibility() != VISIBLE || board == null) return;
         SquareGames.Game game = gameId == null ? null : board.game(chat, gameId);
         long now = board.dockTime(chat, System.currentTimeMillis());
-        title.setText(GameText.title(getContext(), game));
+        title.setText(GameText.title(getContext(), game, kind));
 
         if (game == null) {
             // Ours before the DOCK has returned it, or one whose record is not here.
@@ -133,15 +136,16 @@ public class GameCardView extends LinearLayout implements GameBoard.Listener {
         }
 
         status.setText(GameText.status(getContext(), game, me, now));
-        boolean started = game.black() != null;
+        boolean started = game.first() != null;
         players.setVisibility(started ? VISIBLE : GONE);
         boardView.setVisibility(started ? VISIBLE : GONE);
         if (started) {
-            GameText.bindPlayer(blackFace, blackName, game.black(), me);
-            GameText.bindPlayer(whiteFace, whiteName, game.white(), me);
-            support(blackSupport, blackFans, game.supporters(GameContent.Side.BLACK));
-            support(whiteSupport, whiteFans, game.supporters(GameContent.Side.WHITE));
-            boardView.setMoves(game.moves());
+            GameText.bindPlayer(firstFace, firstName, game.first(), me);
+            GameText.bindPlayer(secondFace, secondName, game.second(), me);
+            support(firstSupport, firstFans, game.supporters(GameContent.Side.FIRST));
+            support(secondSupport, secondFans, game.supporters(GameContent.Side.SECOND));
+            GameText.bindColours(findViewById(R.id.game_card_first_dot), findViewById(R.id.game_card_second_dot), game.kind);
+            boardView.show(game.kind, game.moves(), game.second().equals(me));
         }
 
         SquareGames.Status s = game.statusAt(now);
@@ -151,7 +155,7 @@ public class GameCardView extends LinearLayout implements GameBoard.Listener {
         open.setText(canAccept ? R.string.game_accept : R.string.game_watch);
         open.setOnClickListener(v -> {
             if (canAccept && board.pending(gameId) == null) {
-                GameActions.send(getContext(), im, type, targetId, GameContent.accept(gameId));
+                GameActions.send(getContext(), im, type, targetId, GameContent.accept(game.kind, gameId));
             }
             GameActions.open(getContext(), type, targetId, gameId);
         });

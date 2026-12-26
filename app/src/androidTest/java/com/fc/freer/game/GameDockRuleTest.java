@@ -12,6 +12,7 @@ import com.fc.fc_ajdk.data.fcData.ImMessage;
 import com.fc.fc_ajdk.data.fcData.ImType;
 import com.fc.fc_ajdk.db.LocalDB;
 import com.fc.fc_ajdk.game.GameContent;
+import com.fc.fc_ajdk.game.GameKind;
 import com.fc.freer.im.InboundGuard;
 import com.fc.freer.im.dock.DockItemRouter;
 
@@ -72,7 +73,7 @@ public class GameDockRuleTest {
     /** After a login the first fetches run before the chats' DOCKs are known. */
     @Test
     public void whileTheDockIsNotKnownTheItemIsKeptAndCountsLater() {
-        ImMessage move = ImMessage.createGame(ImType.ROOM, BOB, SQUARE, GameContent.accept(ME + ".00000000000000a1"));
+        ImMessage move = ImMessage.createGame(ImType.ROOM, BOB, SQUARE, GameContent.accept(GameKind.GOMOKU, ME + ".00000000000000a1"));
         move.setId("0000000000000008");
         InboundGuard guard = new InboundGuard(ME, memoryDb());
         DockItemRouter router = new DockItemRouter(ME);
@@ -93,7 +94,7 @@ public class GameDockRuleTest {
     }
 
     private static void check(ImType type) {
-        ImMessage move = ImMessage.createGame(type, BOB, SQUARE, GameContent.accept(ME + ".00000000000000a1"));
+        ImMessage move = ImMessage.createGame(type, BOB, SQUARE, GameContent.accept(GameKind.GOMOKU, ME + ".00000000000000a1"));
         move.setId("0000000000000007");
         InboundGuard guard = new InboundGuard(ME, memoryDb());
         DockItemRouter router = new DockItemRouter(ME);

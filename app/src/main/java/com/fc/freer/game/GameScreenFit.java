@@ -36,7 +36,7 @@ final class GameScreenFit {
         root.findViewById(R.id.game_buttons).setVisibility(rows);
         root.findViewById(R.id.game_square_name).setVisibility(rows);
 
-        GomokuBoardView board = root.findViewById(R.id.game_board);
+        GameBoardView board = root.findViewById(R.id.game_board);
         View chat = root.findViewById(R.id.game_chat);
         int fixed = margins(board) + margins(chat);
         for (int i = 0; i < root.getChildCount(); i++) {

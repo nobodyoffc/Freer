@@ -32,6 +32,9 @@
 
     <!-- Gomoku board -->
     <color name="game_board">#A98450</color>
+    <color name="game_board_dark">#76552F</color>
+    <color name="game_piece_red">#B71C1C</color>
+    <color name="game_disc">#E3D2AE</color>
     <color name="game_board_line">#4F3A1D</color>
     <color name="game_stone_black">#111111</color>
     <color name="game_stone_white">#EDEDED</color>

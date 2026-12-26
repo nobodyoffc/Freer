@@ -117,8 +117,8 @@ public final class GameActions {
                     System.currentTimeMillis());
             for (SquareGames.Game game : mine) {
                 TextView row = new TextView(activity);
-                row.setText(activity.getString(R.string.game_your_move_in, GameText.name(activity, game.black(), me),
-                        GameText.name(activity, game.white(), me), chatName(im, type, id)));
+                row.setText(activity.getString(R.string.game_your_move_in, GameText.name(activity, game.first(), me),
+                        GameText.name(activity, game.second(), me), chatName(im, type, id)));
                 row.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
                 row.setTextColor(activity.getColor(R.color.accent));
                 row.setGravity(Gravity.CENTER_VERTICAL);

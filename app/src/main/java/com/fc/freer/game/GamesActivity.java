@@ -12,6 +12,7 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.fc.fc_ajdk.data.fcData.ImType;
 import com.fc.fc_ajdk.game.GameContent;
+import com.fc.fc_ajdk.game.GameKind;
 import com.fc.fc_ajdk.game.SquareGames;
 import com.fc.freer.R;
 import com.fc.freer.im.ImManager;
@@ -66,8 +67,19 @@ public class GamesActivity extends AppCompatActivity implements GameBoard.Listen
         running = findViewById(R.id.games_running);
         ((TextView) findViewById(R.id.games_running_title)).setText(
                 getString(R.string.game_running_in, GameActions.chatName(im, type, targetId)));
-        findViewById(R.id.games_gomoku_live).setOnClickListener(v -> start(GameContent.Clock.LIVE));
-        findViewById(R.id.games_gomoku_slow).setOnClickListener(v -> start(GameContent.Clock.SLOW));
+        LinearLayout games = findViewById(R.id.games_start);
+        for (GameKind kind : GameKind.values()) {
+            View entry = getLayoutInflater().inflate(R.layout.item_game_start, games, false);
+            ((TextView) entry.findViewById(R.id.game_start_name)).setText(GameText.gameName(this, kind));
+            ((TextView) entry.findViewById(R.id.game_start_about)).setText(switch (kind) {
+                case GOMOKU -> R.string.game_gomoku_about;
+                case CHESS -> R.string.game_chess_about;
+                case XIANGQI -> R.string.game_xiangqi_about;
+            });
+            entry.findViewById(R.id.game_start_live).setOnClickListener(v -> start(kind, GameContent.Clock.LIVE));
+            entry.findViewById(R.id.game_start_slow).setOnClickListener(v -> start(kind, GameContent.Clock.SLOW));
+            games.addView(entry);
+        }
         findViewById(R.id.btn_back).setOnClickListener(v -> finish());
     }
 
@@ -96,9 +108,9 @@ public class GamesActivity extends AppCompatActivity implements GameBoard.Listen
     }
 
     /** Post the challenge and go back to the chat, where its card is. */
-    private void start(GameContent.Clock clock) {
+    private void start(GameKind kind, GameContent.Clock clock) {
         if (GameActions.send(this, im, type, targetId,
-                GameContent.challenge(GameContent.newGameId(me), clock, null, null))) {
+                GameContent.challenge(kind, GameContent.newGameId(me), clock, null, null))) {
             finish();
         }
     }
@@ -126,10 +138,10 @@ public class GamesActivity extends AppCompatActivity implements GameBoard.Listen
     }
 
     private String words(SquareGames.Game game, long now) {
-        String title = GameText.title(this, game);
-        if (game.black() != null) {
-            title += "\n" + GameText.name(this, game.black(), me) + " " + getString(R.string.game_vs) + " "
-                    + GameText.name(this, game.white(), me);
+        String title = GameText.title(this, game, null);
+        if (game.first() != null) {
+            title += "\n" + GameText.name(this, game.first(), me) + " " + getString(R.string.game_vs) + " "
+                    + GameText.name(this, game.second(), me);
         }
         return title + "\n" + GameText.status(this, game, me, now);
     }
@@ -159,9 +171,9 @@ public class GamesActivity extends AppCompatActivity implements GameBoard.Listen
         Set<String> fids = new LinkedHashSet<>();
         for (SquareGames.Game game : games) {
             fids.add(game.challenger);
-            if (game.black() != null) {
-                fids.add(game.black());
-                fids.add(game.white());
+            if (game.first() != null) {
+                fids.add(game.first());
+                fids.add(game.second());
             }
             if (game.to != null) fids.add(game.to);
         }

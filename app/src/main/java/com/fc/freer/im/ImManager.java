@@ -2167,7 +2167,7 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
         if (c.op == GameContent.Op.CHALLENGE) {
             for (ImListener l : listeners) l.onMessageReceived(message);
             ImMessage notice = ImMessage.createText(type, liveFid, targetId,
-                    context.getString(R.string.game_notice_for_older_apps));
+                    com.fc.freer.game.GameText.noticeForOlderApps(context, c.kind));
             notice.setThreadId(c.gameId);
             send(notice);
         }
