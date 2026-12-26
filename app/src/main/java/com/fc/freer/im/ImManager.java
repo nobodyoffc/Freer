@@ -561,6 +561,7 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
                         squareHandler.getAllSquares(),
                         fapiClient
                 );
+                routeKeptGameItems();
                 // Only after a full refresh: one cut short would drop recipients still
                 // in use, and fetching them again later would start them from scratch.
                 dockScheduler.setRegistryComplete();
@@ -2065,9 +2066,9 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
                 messagesDb.clearMap("gamesHeld_" + chat);
             }
         });
-        dockRouter.setGameDockCheck((message, dockUrl) -> hasGameChats(message.getType())
-                && dockRegistry.isGroupDock(message.getType() == ImType.SQUARE ? SQUARE : ROOM,
-                        message.getTargetId(), dockUrl));
+        dockRouter.setGameDockCheck((message, dockUrl) -> !hasGameChats(message.getType()) ? Boolean.FALSE
+                : dockRegistry.isGroupDock(message.getType() == ImType.SQUARE ? SQUARE : ROOM,
+                        message.getTargetId(), dockUrl), this::keepGameItem);
         java.util.function.Function<ImMessage, Integer> keepDays = message -> {
             if (message.getContentType() != ContentType.GAME) return null;
             GameContent c = GameContent.parse(message.getContent());
@@ -2086,6 +2087,46 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
         executor.execute(() -> {
             for (Room room : roomHandler.getAllRooms()) retryHeldGames(room.getId());
         });
+    }
+
+    /** Game items fetched before their chat's DOCK was known, by item id: the DOCK's URL, a line break, the item. */
+    private static final String GAME_ITEMS_KEPT = "gameItemsKept";
+    private static final int MAX_GAME_ITEMS_KEPT = 1024;
+
+    private void keepGameItem(DockItem item, String dockUrl) {
+        Map<String, String> kept = messagesDb.getAllFromMap(GAME_ITEMS_KEPT);
+        if (kept != null && kept.size() >= MAX_GAME_ITEMS_KEPT && !kept.containsKey(item.getId())) {
+            TimberLogger.w(TAG, "Too many game items kept: %s dropped", item.getId());
+            return;
+        }
+        messagesDb.putInMap(GAME_ITEMS_KEPT, item.getId(), dockUrl + "\n" + new com.google.gson.Gson().toJson(item));
+        TimberLogger.i(TAG, "Kept game item %s until its chat's DOCK is known", item.getId());
+        // The registry may have been completed in between. On the executor, so after any rebuild under way.
+        executor.execute(this::routeKeptGameItems);
+    }
+
+    /** After the DOCK registry was rebuilt: take in what {@link #keepGameItem} kept. On the {@link #executor}. */
+    private void routeKeptGameItems() {
+        Map<String, String> kept = messagesDb.getAllFromMap(GAME_ITEMS_KEPT);
+        if (kept == null || kept.isEmpty()) return;
+        int routed = 0;
+        for (Map.Entry<String, String> e : new ArrayList<>(kept.entrySet())) {
+            boolean done;
+            try {
+                String[] parts = e.getValue().split("\n", 2);
+                DockItem item = new com.google.gson.Gson().fromJson(parts[1], DockItem.class);
+                boolean old = item.getCreateTime() == null
+                        || System.currentTimeMillis() - item.getCreateTime() > SLOW_GAME_KEEP_DAYS * 24 * 3_600_000L;
+                done = old || dockRouter.routeKept(item, parts[0]);
+            } catch (RuntimeException ex) {
+                TimberLogger.w(TAG, "Unreadable game item kept: %s", ex.getMessage());
+                done = true;
+            }
+            if (!done) continue;
+            messagesDb.removeFromMap(GAME_ITEMS_KEPT, e.getKey());
+            routed++;
+        }
+        if (routed > 0) TimberLogger.i(TAG, "Took in %d of %d kept game items", routed, kept.size());
     }
 
     /** Games are played in Squares and Rooms, whose one DOCK gives everybody the same order and clock. */
@@ -3876,6 +3917,7 @@ public class ImManager implements BaseHandler.MessageListener, MessageQueue.Mess
                     squareHandler.getAllSquares(),
                     fapiClient
             );
+            routeKeptGameItems();
             TimberLogger.d(TAG, "DOCK registry refreshed: %d entries", dockRegistry.size());
         });
     }

@@ -4465,7 +4465,7 @@ public class ChatActivity extends BaseCryptoActivity
         if (imManager != null) {
             imManager.addListener(this);
             imManager.setActiveChatDock(imType, targetId);
-            catchUpSquareMessages();
+            catchUpGameChat();
 
             retryFailedDocksForCurrentChat();
             checkDockSoon();
@@ -4481,9 +4481,9 @@ public class ChatActivity extends BaseCryptoActivity
         }
     }
 
-    /** Back from a game's screen: show what the Square said, and any new game, while this one was paused. */
-    private void catchUpSquareMessages() {
-        if (imType != ImType.SQUARE || imManager == null || messages.isEmpty()) return;
+    /** Back from a games screen: show what was said here, and any new game, while this one was paused. */
+    private void catchUpGameChat() {
+        if (imType != ImType.SQUARE && imType != ImType.ROOM || imManager == null) return;
         List<ImMessage> newest = imManager.getMessages(imType, targetId, 1, null, null);
         if (newest.isEmpty() || newest.get(0).getId() == null) return;
         if (adapter.positionOf(newest.get(0).getId()) < 0) loadMessages();

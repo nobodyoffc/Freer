@@ -69,13 +69,36 @@ public class GameDockRuleTest {
         check(ImType.ROOM);
     }
 
+    /** After a login the first fetches run before the chats' DOCKs are known. */
+    @Test
+    public void whileTheDockIsNotKnownTheItemIsKeptAndCountsLater() {
+        ImMessage move = ImMessage.createGame(ImType.ROOM, BOB, SQUARE, GameContent.accept(ME + ".00000000000000a1"));
+        move.setId("0000000000000008");
+        InboundGuard guard = new InboundGuard(ME, memoryDb());
+        DockItemRouter router = new DockItemRouter(ME);
+        router.setInboundGuard(guard);
+        String[] dock = {null};
+        java.util.List<DockItem> kept = new java.util.ArrayList<>();
+        router.setGameDockCheck((m, url) -> dock[0] == null ? null : (Boolean) dock[0].equals(url),
+                (i, url) -> kept.add(new com.google.gson.Gson().fromJson(new com.google.gson.Gson().toJson(i), DockItem.class)));
+
+        router.routeItems(List.of(item("d1", move)), "fudp://room");
+        assertEquals(1, kept.size());
+        assertFalse(guard.isReplay(move));
+        assertFalse("still not known", router.routeKept(kept.get(0), "fudp://room"));
+
+        dock[0] = "fudp://room";
+        assertTrue(router.routeKept(kept.get(0), "fudp://room"));
+        assertTrue("taken in", guard.isReplay(move));
+    }
+
     private static void check(ImType type) {
         ImMessage move = ImMessage.createGame(type, BOB, SQUARE, GameContent.accept(ME + ".00000000000000a1"));
         move.setId("0000000000000007");
         InboundGuard guard = new InboundGuard(ME, memoryDb());
         DockItemRouter router = new DockItemRouter(ME);
         router.setInboundGuard(guard);
-        router.setGameDockCheck((m, url) -> m.getType() == type && SQUARE.equals(m.getTargetId()) && "fudp://square".equals(url));
+        router.setGameDockCheck((m, url) -> m.getType() == type && SQUARE.equals(m.getTargetId()) && "fudp://square".equals(url), null);
 
         router.routeItems(List.of(item("d1", move)), "fudp://other");
         assertFalse(guard.isReplay(move));

@@ -56,11 +56,29 @@ public class DockItemRouter {
         this.inboundGuard = guard;
     }
 
-    /** Whether a DOCK URL is the one serving a game message's Square or Room. */
-    private java.util.function.BiPredicate<ImMessage, String> gameDockCheck;
+    /** Whether a DOCK URL is the one serving a game message's Square or Room; null while not known. */
+    private java.util.function.BiFunction<ImMessage, String, Boolean> gameDockCheck;
+    /** Keeps a game item whose chat's DOCK is not known yet: the DOCK will not hand it over again. */
+    private java.util.function.BiConsumer<DockItem, String> gameItemKeeper;
 
-    public void setGameDockCheck(java.util.function.BiPredicate<ImMessage, String> check) {
+    public void setGameDockCheck(java.util.function.BiFunction<ImMessage, String, Boolean> check,
+                                 java.util.function.BiConsumer<DockItem, String> keeper) {
         this.gameDockCheck = check;
+        this.gameItemKeeper = keeper;
+    }
+
+    /**
+     * Route a kept game item now, if its chat's DOCK has become known.
+     *
+     * @return false when it is still not known and the item must stay kept
+     */
+    public boolean routeKept(DockItem item, String dockUrl) {
+        ImMessage message = item == null || item.getDataBase64() == null ? null
+                : ImMessage.fromWireBytes(Base64.decode(item.getDataBase64(), Base64.NO_WRAP));
+        if (message == null || gameDockCheck == null) return true; // nothing to route, ever
+        if (gameDockCheck.apply(message, dockUrl) == null) return false;
+        routeImItem(item, dockUrl);
+        return true;
     }
 
     public interface UnknownItemCallback {
@@ -152,10 +170,16 @@ public class DockItemRouter {
             // A game runs on its chat's DOCK's clock (GAME_SPEC §4), so a copy put on
             // another DOCK counts for nothing. Dropped before the guard remembers it: the
             // real one must still be taken in.
-            if (message.getContentType() == ContentType.GAME
-                    && (gameDockCheck == null || !gameDockCheck.test(message, dockUrl))) {
-                TimberLogger.w(TAG, "Dropped a game message for %s from another DOCK, %s", message.getTargetId(), dockUrl);
-                return false;
+            if (message.getContentType() == ContentType.GAME) {
+                Boolean its = gameDockCheck == null ? Boolean.FALSE : gameDockCheck.apply(message, dockUrl);
+                if (its == null) {
+                    if (gameItemKeeper != null) gameItemKeeper.accept(item, dockUrl);
+                    return false;
+                }
+                if (!its) {
+                    TimberLogger.w(TAG, "Dropped a game message for %s from another DOCK, %s", message.getTargetId(), dockUrl);
+                    return false;
+                }
             }
 
             if (inboundGuard != null && !inboundGuard.admit(message, item.getRecipients())) {

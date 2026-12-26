@@ -139,11 +139,15 @@ public class DockServiceRegistry {
     /**
      * Whether {@code dockUrl} serves this square or room. Still answers while the registry is
      * being rebuilt, when a fetch begun before may only now hand over its items.
+     *
+     * @return null while this group's DOCK is not known: after a login, the first
+     *         fetches run on the DOCKs remembered from before, ahead of the registry
      */
-    public boolean isGroupDock(String entityType, String entityId, String dockUrl) {
+    public Boolean isGroupDock(String entityType, String entityId, String dockUrl) {
         if (entityId == null || dockUrl == null) return false;
         String url = getDockUrl(entityType, entityId);
-        return dockUrl.equals(url != null ? url : lastGroupDocks.get(entityType + ":" + entityId));
+        if (url == null) url = lastGroupDocks.get(entityType + ":" + entityId);
+        return url == null ? null : (Boolean) dockUrl.equals(url);
     }
 
     /**
