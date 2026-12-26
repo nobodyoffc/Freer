@@ -24,7 +24,7 @@ together.
 - **Games page:** *Games* in the chat's attachment menu (a button beside the message box on the Mac). It lists the games this app can start, each with its clocks: one tap posts the challenge. Below are the games being played in this chat, then the challenges still open, the latest active first; a tap opens one. A new game gets an entry here, not one of its own in the menu.
 - **Card:** one card per game, updated in place. It shows the board, both avatars and CIDs, whose move it is, the time left and the supporters of each side. Moves and support are never chat rows.
 - **Board screen:** tap the card for the full board with the chat below it. Spectators can tap a side to support it.
-- **Moving:** in Gomoku, tap a point to preview the stone; in Chess and Xiangqi, tap a piece, which shows where it may go, then its square. A pawn's last step asks what it becomes. Then confirm, since there is no undo. The move looks "sending" until the DOCK has returned it (§4).
+- **Moving:** in Gomoku, tap a point to preview the stone; in Chess and Xiangqi, tap a piece, which shows where it may go, then its square. A pawn's last step asks what it becomes. Then confirm, since there is no undo. *Resign* is the leftmost button and the move button the rightmost, in every game. The move looks "sending" until the DOCK has returned it (§4).
 - **Sides:** the second player sees a Chess or Xiangqi board from their own side; everyone else from the first player's. The last move and a king in check are marked.
 - **Draw:** a player can offer one, and the other can agree. An offer shows on the card and the board, without a notification.
 - **End:** the card shows the winner and how the game ended, with **Replay** and **Rematch**.

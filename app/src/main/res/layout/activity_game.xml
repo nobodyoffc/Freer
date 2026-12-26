@@ -165,13 +165,14 @@
         android:layout_marginEnd="8dp"
         android:orientation="horizontal">
 
+        <!-- Resign at the far left, the button used most at the far right. -->
         <Button
-            android:id="@+id/game_accept"
+            android:id="@+id/game_resign"
             style="@style/ButtonStyle"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="@string/game_accept"
+            android:text="@string/game_resign"
             android:visibility="gone" />
 
         <Button
@@ -184,12 +185,12 @@
             android:visibility="gone" />
 
         <Button
-            android:id="@+id/game_place"
+            android:id="@+id/game_draw"
             style="@style/ButtonStyle"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="@string/game_tap_to_place"
+            android:text="@string/game_offer_draw"
             android:visibility="gone" />
 
         <Button
@@ -211,21 +212,21 @@
             android:visibility="gone" />
 
         <Button
-            android:id="@+id/game_draw"
+            android:id="@+id/game_accept"
             style="@style/ButtonStyle"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="@string/game_offer_draw"
+            android:text="@string/game_accept"
             android:visibility="gone" />
 
         <Button
-            android:id="@+id/game_resign"
+            android:id="@+id/game_place"
             style="@style/ButtonStyle"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="@string/game_resign"
+            android:text="@string/game_tap_to_place"
             android:visibility="gone" />
     </LinearLayout>
 

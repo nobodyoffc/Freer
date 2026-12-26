@@ -333,7 +333,8 @@ public class GameActivity extends AppCompatActivity implements GameBoard.Listene
         place.setEnabled(picker.chosen() != null);
         boolean pieces = kind.pieces() != null;
         place.setText(picker.chosen() != null ? pieces ? R.string.game_move_it : R.string.game_place
-                : pieces ? R.string.game_tap_to_move : R.string.game_tap_to_place);
+                : !pieces ? R.string.game_tap_to_place
+                : picker.picked() != null ? R.string.game_tap_square : R.string.game_tap_to_move);
         show(claim, playing && idle && may && game.canClaim(me, now - GameText.CLAIM_MARGIN_MS));
         show(draw, playing && idle && may && game.canDraw(me, now));
         draw.setText(playing && game.drawOfferedBy() != null ? R.string.game_agree_draw : R.string.game_offer_draw);
